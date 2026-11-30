@@ -97,6 +97,7 @@ Future<bool?> showAppModal(
     BuildContext ctx, {
     required bool handle,
     bool fill = false,
+    bool underKeyboard = false,
     void Function([bool? result])? onClose,
   }) => _AppModalContent(
         title: title,
@@ -113,6 +114,7 @@ Future<bool?> showAppModal(
         tabsController: tabsController,
         showHandle: handle,
         fill: fill,
+        underKeyboard: underKeyboard,
         onClose: onClose,
         child: child,
       );
@@ -159,11 +161,12 @@ Future<bool?> showAppModal(
     builder: (ctx) {
       if (fixedHeight) {
         // Alto fijo (el 85 % de la pantalla): el teclado se dibuja encima sin empujar ni achicar la
-        // ventana, así no salta al buscar.
+        // ventana, así no salta al buscar. El cuerpo con scroll sí termina donde empieza el teclado, para
+        // que el campo en el que se escribe nunca quede tapado.
         final size = MediaQuery.sizeOf(ctx);
         return SizedBox(
           height: size.height * 0.85,
-          child: build(ctx, handle: true, fill: true),
+          child: build(ctx, handle: true, fill: true, underKeyboard: true),
         );
       }
       return Padding(
@@ -215,6 +218,9 @@ class _AppModalContent extends StatefulWidget {
   /// En el panel de detalle ocupa todo el alto (el pie queda abajo).
   final bool fill;
 
+  /// El teclado se dibuja encima de la ventana (alto fijo): el cuerpo se acorta para quedar por encima.
+  final bool underKeyboard;
+
   /// Cierra el contenido; sin él (modal normal) se cierra la ruta.
   final void Function([bool? result])? onClose;
   final Widget? child;
@@ -234,6 +240,7 @@ class _AppModalContent extends StatefulWidget {
     required this.tabsController,
     required this.showHandle,
     required this.fill,
+    required this.underKeyboard,
     required this.onClose,
     required this.child,
   });
@@ -247,6 +254,16 @@ class _AppModalContentState extends State<_AppModalContent> {
   AppTabsController? _ownTabs;
   final _scroll = ScrollController();
   int _lastTab = 0;
+
+  /// Alto del pie (divisor, márgenes y botones): es lo primero que tapa el teclado.
+  static const _footerHeight = 85.0;
+
+  /// Cuánto del cuerpo queda debajo del teclado en una ventana de alto fijo.
+  double _coveredByKeyboard(BuildContext context) {
+    if (!widget.underKeyboard) return 0;
+    final covered = MediaQuery.viewInsetsOf(context).bottom - _footerHeight - MediaQuery.paddingOf(context).bottom;
+    return covered > 0 ? covered : 0;
+  }
 
   AppTabsController? get _tabs {
     if (widget.tabs == null) return null;
@@ -430,12 +447,17 @@ class _AppModalContentState extends State<_AppModalContent> {
             ),
           Flexible(
             fit: widget.fill ? FlexFit.tight : FlexFit.loose,
-            child: SingleChildScrollView(
-              controller: _scroll,
-              // Al deslizar la lista el teclado baja y deja ver más.
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.all(20),
-              child: body,
+            child: Padding(
+              // Con el teclado encima (alto fijo), la lista termina donde empieza el teclado; así Flutter
+              // lleva a la vista el campo en el que se escribe.
+              padding: EdgeInsets.only(bottom: _coveredByKeyboard(context)),
+              child: SingleChildScrollView(
+                controller: _scroll,
+                // Al deslizar la lista el teclado baja y deja ver más.
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.all(20),
+                child: body,
+              ),
             ),
           ),
           Divider(height: 1, color: scheme.outlineVariant),
