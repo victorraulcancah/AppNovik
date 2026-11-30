@@ -553,6 +553,30 @@ void main() {
       expect(CreateSaleUseCase.validate(_form(payments: [])), 'Elige la forma de pago');
     });
 
+    test('con descuento del 100% se puede emitir en S/ 0 (y a crédito sin usar la línea)', () {
+      final regalo = [SaleLineEntity(product: _product(), cantidad: 1, precio: 350, dto: 100)];
+      expect(_form(lines: regalo).descuentoTotal, isTrue);
+      expect(
+        CreateSaleUseCase.validate(
+          _form(lines: regalo, payments: const [SalePaymentEntity(paymentMethodId: 2, monto: 0)]),
+        ),
+        isNull,
+      );
+      expect(
+        CreateSaleUseCase.validate(
+          _form(
+            lines: regalo,
+            client: const ClientEntity(id: 7, name: 'SIN LINEA', documento: '20123456789', tipo: 'e', creditoDisponible: -500),
+            payments: const [SalePaymentEntity(paymentMethodId: 1, monto: 0, kind: PaymentKind.credito)],
+          ),
+        ),
+        isNull,
+      );
+      // Sin descuento total, el S/ 0 sigue sin valer.
+      final sinPrecio = [SaleLineEntity(product: _product(), cantidad: 1, precio: 350, dto: 50)];
+      expect(_form(lines: sinPrecio).descuentoTotal, isFalse);
+    });
+
     test('los pagos deben tener monto y sumar el total de la venta', () {
       const efectivo = 2, yape = 3;
       expect(
