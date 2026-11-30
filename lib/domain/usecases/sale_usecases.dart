@@ -113,7 +113,8 @@ class CreateSaleUseCase {
         return 'No se puede emitir boleta sin documento para montos de S/700 o más';
       }
     }
-    if (form.total <= 0) return 'El total de la venta debe ser mayor a 0';
+    // En 0 solo si es por descuento del 100% en todo (pedido del cliente: notas de venta de regalo).
+    if (form.total <= 0 && !form.descuentoTotal) return 'El total de la venta debe ser mayor a 0';
     return withPayments ? validatePayments(form) : null;
   }
 
@@ -144,6 +145,13 @@ class CreateSaleUseCase {
     final tc = tipoCambio ?? 1;
     if (dolares && (tipoCambio == null || tc < saleExchangeRateMin || tc > saleExchangeRateMax)) {
       return 'El tipo de cambio debe estar entre 3.000 y 4.300';
+    }
+
+    // Venta en 0 (descuento del 100%): no se cobra nada, basta con la forma de pago elegida. Tampoco
+    // se mira la línea de crédito ni las cuotas: un crédito por 0 no usa la línea del cliente.
+    if (roundMoney(total) == 0) {
+      if (payments.length > 1) return 'Una venta en S/ 0 lleva una sola forma de pago';
+      return null;
     }
 
     var paid = 0.0;
