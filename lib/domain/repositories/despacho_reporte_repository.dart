@@ -1,0 +1,31 @@
+import '../../core/errors/failures.dart';
+import '../../core/utils/either.dart';
+import '../entities/despacho_entity.dart';
+import '../entities/despacho_reporte_entity.dart';
+
+/// Reporte de despachos (pestaña Reportes de la Gestión de despachos): Resumen, Productividad e Incidencias, por meses.
+abstract class DespachoReporteRepository {
+  /// Pedidos que entraron al despacho en el periodo y lo que pasó con ellos; con [personaId], solo los que trabajó.
+  Future<Either<Failure, ResumenDespachos>> getResumen({required PeriodoMeses periodo, int? personaId});
+
+  /// Productividad de los auxiliares o de los choferes en el periodo.
+  Future<Either<Failure, ProductividadDespachos>> getProductividad({
+    required PeriodoMeses periodo,
+    required TipoProductividad tipo,
+    int? personaId,
+  });
+
+  /// Incidencias del periodo; el listado, filtrado por [estado] y [motivo].
+  Future<Either<Failure, IncidenciasReporte>> getIncidencias({
+    required PeriodoMeses periodo,
+    EstadoIncidencia? estado,
+    String? motivo,
+  });
+
+  /// Pasa la incidencia a "En revisión" o "Resuelta" (con su solución, obligatoria al resolver).
+  Future<Either<Failure, String>> actualizarIncidencia({
+    required int id,
+    required EstadoIncidencia estado,
+    String? solucion,
+  });
+}

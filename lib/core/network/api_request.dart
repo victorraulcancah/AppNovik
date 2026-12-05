@@ -60,7 +60,14 @@ Future<http.Response> _send(
     } else if (response.statusCode == 401) {
       throw AuthException(apiErrorMessage(response.body) ?? 'Sesión expirada');
     } else if (response.statusCode == 403) {
-      throw const ServerException('No tienes permiso para esta acción');
+      // El motivo del servidor si lo da ("Ese pedido lo lleva otro chofer"); el genérico de Laravel ("This action is
+      // unauthorized.") viene en inglés y se cambia por el nuestro.
+      final motivo = apiErrorMessage(response.body);
+      throw ServerException(
+        motivo == null || RegExp(r'unauthori[sz]ed|forbidden', caseSensitive: false).hasMatch(motivo)
+            ? 'No tienes permiso para esta acción'
+            : motivo,
+      );
     } else if (response.statusCode == 422 || response.statusCode == 400) {
       throw ValidationException(apiErrorMessage(response.body) ?? 'Datos inválidos');
     } else if (response.statusCode >= 500) {

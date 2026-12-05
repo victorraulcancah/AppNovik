@@ -11,6 +11,11 @@ import 'data/datasources/client_record_remote_datasource.dart';
 import 'data/datasources/client_remote_datasource.dart';
 import 'data/datasources/account_remote_datasource.dart';
 import 'data/datasources/debt_remote_datasource.dart';
+import 'data/datasources/despacho_remote_datasource.dart';
+import 'data/datasources/despacho_agencia_remote_datasource.dart';
+import 'data/datasources/despacho_almacen_remote_datasource.dart';
+import 'data/datasources/despacho_info_remote_datasource.dart';
+import 'data/datasources/despacho_reporte_remote_datasource.dart';
 import 'data/datasources/price_list_remote_datasource.dart';
 import 'data/datasources/seller_payment_remote_datasource.dart';
 import 'data/datasources/user_record_remote_datasource.dart';
@@ -30,6 +35,11 @@ import 'data/repositories/client_record_repository_impl.dart';
 import 'data/repositories/client_repository_impl.dart';
 import 'data/repositories/account_repository_impl.dart';
 import 'data/repositories/debt_repository_impl.dart';
+import 'data/repositories/despacho_repository_impl.dart';
+import 'data/repositories/despacho_agencia_repository_impl.dart';
+import 'data/repositories/despacho_almacen_repository_impl.dart';
+import 'data/repositories/despacho_info_repository_impl.dart';
+import 'data/repositories/despacho_reporte_repository_impl.dart';
 import 'data/repositories/price_list_repository_impl.dart';
 import 'data/repositories/seller_payment_repository_impl.dart';
 import 'data/repositories/user_record_repository_impl.dart';
@@ -51,6 +61,11 @@ import 'domain/repositories/client_record_repository.dart';
 import 'domain/repositories/client_repository.dart';
 import 'domain/repositories/account_repository.dart';
 import 'domain/repositories/debt_repository.dart';
+import 'domain/repositories/despacho_repository.dart';
+import 'domain/repositories/despacho_agencia_repository.dart';
+import 'domain/repositories/despacho_almacen_repository.dart';
+import 'domain/repositories/despacho_info_repository.dart';
+import 'domain/repositories/despacho_reporte_repository.dart';
 import 'domain/repositories/price_list_repository.dart';
 import 'domain/repositories/seller_payment_repository.dart';
 import 'domain/repositories/user_record_repository.dart';
@@ -69,6 +84,7 @@ import 'domain/usecases/client_record_usecases.dart';
 import 'domain/usecases/client_usecases.dart';
 import 'domain/usecases/account_usecases.dart';
 import 'domain/usecases/debt_usecases.dart';
+import 'domain/usecases/despacho_usecases.dart';
 import 'domain/usecases/price_list_usecases.dart';
 import 'domain/usecases/seller_payment_usecases.dart';
 import 'domain/usecases/user_record_usecases.dart';
@@ -91,6 +107,7 @@ import 'presentation/providers/other_documents_provider.dart';
 import 'presentation/providers/client_list_provider.dart';
 import 'presentation/providers/clients_provider.dart';
 import 'presentation/providers/debts_provider.dart';
+import 'presentation/providers/despachos_provider.dart';
 import 'presentation/providers/price_lists_provider.dart';
 import 'presentation/providers/seller_payments_provider.dart';
 import 'presentation/providers/users_provider.dart';
@@ -305,6 +322,42 @@ class DependencyInjection {
           update: (context, auth, previous) => previous!..syncSession(auth.session),
         ),
 
+        // El módulo Gestión de despachos: la lista por estados (provider) y los repositorios que usan sus ventanas
+        // (Información de despacho, preparación y reparto, incidencias, reportes y agencias).
+        ChangeNotifierProxyProvider<AuthProvider, DespachosProvider>(
+          create: (context) => DespachosProvider(
+            getDespachosUseCase: GetDespachosUseCase(repository: _despachoRepository),
+            exportDespachosUseCase: ExportDespachosUseCase(repository: _despachoRepository),
+            onSessionExpired: () => context.read<AuthProvider>().checkAuthStatus(),
+          ),
+          update: (context, auth, previous) => previous!..syncSession(auth.session),
+        ),
+        Provider<DespachoRepository>(create: (_) => _despachoRepository),
+        Provider<DespachoInfoRepository>(
+          create: (_) => DespachoInfoRepositoryImpl(
+            remoteDataSource: DespachoInfoRemoteDataSourceImpl(client: _httpClient),
+            authLocalDataSource: _authLocalDataSource,
+          ),
+        ),
+        Provider<DespachoAlmacenRepository>(
+          create: (_) => DespachoAlmacenRepositoryImpl(
+            remoteDataSource: DespachoAlmacenRemoteDataSourceImpl(client: _httpClient),
+            authLocalDataSource: _authLocalDataSource,
+          ),
+        ),
+        Provider<DespachoReporteRepository>(
+          create: (_) => DespachoReporteRepositoryImpl(
+            remoteDataSource: DespachoReporteRemoteDataSourceImpl(client: _httpClient),
+            authLocalDataSource: _authLocalDataSource,
+          ),
+        ),
+        Provider<DespachoAgenciaRepository>(
+          create: (_) => DespachoAgenciaRepositoryImpl(
+            remoteDataSource: DespachoAgenciaRemoteDataSourceImpl(client: _httpClient),
+            authLocalDataSource: _authLocalDataSource,
+          ),
+        ),
+
         // El módulo Pagos vendedores (Registro de Pagos de la web).
         ChangeNotifierProxyProvider<AuthProvider, SellerPaymentsProvider>(
           create: (context) => SellerPaymentsProvider(
@@ -441,6 +494,11 @@ class DependencyInjection {
 
   static DebtRepository get _debtRepository => DebtRepositoryImpl(
         remoteDataSource: DebtRemoteDataSourceImpl(client: _httpClient),
+        authLocalDataSource: _authLocalDataSource,
+      );
+
+  static DespachoRepository get _despachoRepository => DespachoRepositoryImpl(
+        remoteDataSource: DespachoRemoteDataSourceImpl(client: _httpClient),
         authLocalDataSource: _authLocalDataSource,
       );
 

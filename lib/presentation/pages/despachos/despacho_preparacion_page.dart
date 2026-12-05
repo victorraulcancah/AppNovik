@@ -1,0 +1,569 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../../core/errors/failures.dart';
+import '../../../core/utils/either.dart';
+import '../../../core/utils/format.dart';
+import '../../../domain/entities/despacho_almacen_entity.dart';
+import '../../../domain/entities/despacho_entity.dart';
+import '../../../domain/repositories/despacho_almacen_repository.dart';
+import '../../components/components.dart';
+import '../../utils/success_snack.dart';
+import 'despacho_almacen_comun.dart';
+import 'despacho_embalaje_view.dart';
+import 'despacho_incidencia_sheet.dart';
+import 'despacho_verificacion_view.dart';
+
+/// El "ojito" de la Gestión de despachos desde "Por preparar" en adelante: abre a pantalla completa el pedido con
+/// lo que toca según su estado y el rol (lo decide el servidor): la preparación (verificar los productos con la
+/// cámara), el embalaje (bultos, peso, guía y etiquetas), la salida, la entrega y el historial de pasos.
+///
+/// Devuelve `true` si algo cambió, para que la lista se recargue.
+Future<bool> openDespachoPreparacion(BuildContext context, {required int saleId, required String documento}) async {
+  var cambio = false;
+  await Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => DespachoPreparacionPage(saleId: saleId, documento: documento, onCambio: () => cambio = true),
+    ),
+  );
+  return cambio;
+}
+
+/// Paso 1 de almacén (pedido del cliente): la lista de productos del pedido. Con "Comenzar preparación" el pedido
+/// pasa a Preparando y empieza a contar el tiempo; cada producto se verifica y se confirma, y con todos confirmados
+/// se finaliza la preparación. "Volver" sin comenzar no cambia nada. El vendedor solo mira. En el paso 2 (y después,
+/// ya listo) se ve el embalaje, que trae la salida y la entrega.
+class DespachoPreparacionPage extends StatefulWidget {
+  final int saleId;
+  final String documento;
+
+  /// Algo cambió en el servidor (la lista tendrá que recargarse).
+  final VoidCallback onCambio;
+
+  const DespachoPreparacionPage({super.key, required this.saleId, required this.documento, required this.onCambio});
+
+  @override
+  State<DespachoPreparacionPage> createState() => _DespachoPreparacionPageState();
+}
+
+class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
+  late final DespachoAlmacenRepository _repo;
+
+  DespachoPreparacion? _data;
+  String? _error;
+  bool _cargando = false;
+  bool _enviando = false;
+
+  /// Producto abierto en la verificación (`product_sale_id`).
+  int? _abierto;
+
+  /// En el paso 2, volver a ver la lista de productos del paso 1 (pedido del cliente: ver los códigos y las series).
+  bool _verPaso1 = false;
+
+  /// Tras registrar una incidencia se vuelve a pedir el embalaje (por si quedó detenido).
+  int _recargas = 0;
+
+  /// Refresca los minutos de preparación.
+  Timer? _reloj;
+
+  @override
+  void initState() {
+    super.initState();
+    _repo = context.read<DespachoAlmacenRepository>();
+    _reloj = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted && _data?.inicio != null && _data?.fin == null) setState(() {});
+    });
+    _cargar();
+  }
+
+  @override
+  void dispose() {
+    _reloj?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _cargar() async {
+    setState(() => _cargando = true);
+    final r = await _repo.getPreparacion(widget.saleId);
+    if (!mounted) return;
+    setState(() {
+      _cargando = false;
+      if (r.isLeft) {
+        _error = r.left.message;
+      } else {
+        _data = r.right;
+        _error = null;
+        // Si el producto abierto ya no está (se canceló la preparación), se vuelve a la lista.
+        if (_abierto != null && !r.right.productos.any((p) => p.productSaleId == _abierto)) _abierto = null;
+      }
+    });
+  }
+
+  void _aviso(String mensaje) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(mensaje)));
+
+  /// Una acción del paso 1: avisa el resultado, marca el cambio y recarga (también si falló: el pedido pudo cambiar,
+  /// por ejemplo, con una incidencia nueva).
+  Future<bool> _accion(
+    Future<Either<Failure, String?>> Function() hacer,
+    String exito, {
+    bool mensajeFijo = false,
+  }) async {
+    setState(() => _enviando = true);
+    final r = await hacer();
+    if (!mounted) return false;
+    setState(() => _enviando = false);
+    if (r.isLeft) {
+      _aviso(r.left.message);
+    } else {
+      showSuccessSnack(context, mensajeFijo ? exito : r.right ?? exito);
+      widget.onCambio();
+    }
+    await _cargar();
+    return r.isRight;
+  }
+
+  Future<bool> _guardarProducto(
+    DespachoProductoPreparacion p, {
+    required bool codigoOk,
+    required List<String> series,
+    required bool confirmar,
+  }) async {
+    final r = await _repo.verificarProducto(
+      widget.saleId,
+      productSaleId: p.productSaleId,
+      codigoOk: codigoOk,
+      series: series,
+      confirmar: confirmar,
+    );
+    if (!mounted) return false;
+    if (r.isLeft) {
+      _aviso(r.left.message);
+      return false;
+    }
+    showSuccessSnack(context, confirmar ? 'Producto confirmado' : 'Avance guardado');
+    widget.onCambio();
+    setState(() => _abierto = null);
+    await _cargar();
+    return true;
+  }
+
+  Future<void> _cancelar() async {
+    final si = await showAppModal(
+      context,
+      title: '¿Cancelar la preparación?',
+      subtitle: _data?.documento ?? widget.documento,
+      icon: Icons.restart_alt,
+      tone: AppModalTone.danger,
+      primaryLabel: 'Sí, cancelar',
+      secondaryLabel: 'No',
+      child: const Text('El pedido vuelve a Por preparar y se borra lo avanzado: códigos, series, bultos y peso.'),
+    );
+    if (si != true || !mounted) return;
+    final ok = await _accion(
+      () => _repo.cancelarPreparacion(widget.saleId),
+      'Preparación cancelada',
+      mensajeFijo: true,
+    );
+    if (ok && mounted) {
+      setState(() {
+        _abierto = null;
+        _verPaso1 = false;
+      });
+    }
+  }
+
+  /// "Registrar incidencia" sin cerrar la pantalla (pedido del cliente): al volver se recarga, porque una incidencia
+  /// abierta detiene la preparación y el embalaje.
+  Future<void> _incidencia() async {
+    final d = _data;
+    final ok = await showRegistrarIncidencia(
+      context,
+      saleId: widget.saleId,
+      documento: d?.documento ?? widget.documento,
+    );
+    if (!ok || !mounted) return;
+    widget.onCambio();
+    setState(() => _recargas++);
+    await _cargar();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = _data;
+    final scheme = Theme.of(context).colorScheme;
+    final estado = d?.estado;
+
+    // El ⋮ de la cabecera (propuesta del cliente): "Registrar incidencia" y "Cancelar", como la web.
+    final conIncidencia =
+        d != null &&
+        d.puedePreparar &&
+        [EstadoDespacho.preparando, EstadoDespacho.listo, EstadoDespacho.enCamino].contains(d.estado);
+    final conCancelar = d != null && d.puedePreparar && d.estado == EstadoDespacho.preparando;
+
+    final enEmbalaje = d != null && d.paso == 2 && !_verPaso1;
+    final producto = d == null || _abierto == null
+        ? null
+        : d.productos.where((p) => p.productSaleId == _abierto).firstOrNull;
+    final pasoTexto = d != null && estado != EstadoDespacho.porPreparar ? ' · Paso ${_verPaso1 ? 1 : d.paso} de 2' : '';
+
+    Widget cuerpo;
+    if (d == null) {
+      cuerpo = _error != null
+          ? AppEmptyState(
+              key: const ValueKey('error'),
+              icon: Icons.cloud_off_outlined,
+              error: true,
+              title: 'No se pudo abrir el pedido',
+              message: _error,
+              action: AppButton(label: 'Reintentar', icon: Icons.refresh, onPressed: _cargar),
+            )
+          : const Padding(key: ValueKey('cargando'), padding: EdgeInsets.all(16), child: AppSkeletonDetail(rows: 8));
+    } else if (producto != null) {
+      cuerpo = DespachoVerificacionView(
+        key: ValueKey('producto-${producto.productSaleId}'),
+        producto: producto,
+        editable: d.puedePreparar && d.preparando && !producto.verificado,
+        onGuardar: ({required codigoOk, required series, required confirmar}) =>
+            _guardarProducto(producto, codigoOk: codigoOk, series: series, confirmar: confirmar),
+        onVolver: () => setState(() => _abierto = null),
+      );
+    } else if (enEmbalaje) {
+      cuerpo = DespachoEmbalajeView(
+        key: const ValueKey('embalaje'),
+        saleId: widget.saleId,
+        recargas: _recargas,
+        onCambio: () {
+          widget.onCambio();
+          // Refresca también el estado del encabezado.
+          _cargar();
+        },
+        onGuardado: widget.onCambio,
+        onVerProductos: () => setState(() => _verPaso1 = true),
+        onCerrar: () => Navigator.of(context).pop(),
+      );
+    } else {
+      cuerpo = _Lista(
+        key: const ValueKey('lista'),
+        data: d,
+        verPaso1: _verPaso1,
+        enviando: _enviando,
+        onAbrir: (p) => setState(() => _abierto = p.productSaleId),
+        onComenzar: () => _accion(() => _repo.comenzarPreparacion(widget.saleId), 'Preparación iniciada'),
+        onFinalizar: () => _accion(() => _repo.finalizarPreparacion(widget.saleId), 'Preparación finalizada'),
+        onVolverEmbalaje: () => setState(() => _verPaso1 = false),
+        onCerrar: () => Navigator.of(context).pop(),
+      );
+    }
+
+    return PopScope(
+      // La flecha del sistema vuelve al embalaje si se estaba viendo el paso 1; la verificación tiene la suya.
+      canPop: !_verPaso1 && producto == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && producto == null && _verPaso1) setState(() => _verPaso1 = false);
+      },
+      child: Scaffold(
+        body: Column(
+          children: [
+            AppPageHeader(
+              icon: Icons.inventory_2_outlined,
+              title: d != null && estado != EstadoDespacho.porPreparar ? 'Despacho' : 'Preparación de despacho',
+              subtitle: '${d?.documento ?? widget.documento}$pasoTexto',
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (conIncidencia || conCancelar)
+                    PopupMenuButton<String>(
+                      tooltip: 'Más opciones',
+                      icon: const Icon(Icons.more_vert),
+                      onSelected: (v) => v == 'incidencia' ? _incidencia() : _cancelar(),
+                      itemBuilder: (context) => [
+                        if (conIncidencia)
+                          const PopupMenuItem(
+                            value: 'incidencia',
+                            child: ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(Icons.warning_amber_rounded, color: Color(0xFFF59E0B)),
+                              title: Text('Registrar incidencia'),
+                            ),
+                          ),
+                        if (conIncidencia && conCancelar) const PopupMenuDivider(),
+                        if (conCancelar)
+                          PopupMenuItem(
+                            value: 'cancelar',
+                            child: ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(Icons.restart_alt, color: scheme.error),
+                              title: Text('Cancelar', style: TextStyle(color: scheme.error)),
+                            ),
+                          ),
+                      ],
+                    ),
+                  IconButton(
+                    tooltip: 'Cerrar',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+            // Siempre ocupa su lugar: al recargar se ve la barra sin mover nada.
+            SizedBox(
+              height: 3,
+              child: _cargando && d != null || _enviando ? const LinearProgressIndicator(minHeight: 3) : null,
+            ),
+            Expanded(child: AppFadeSwitcher(child: cuerpo)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// La lista de productos del pedido (paso 1) con el avance y el pie según el estado.
+class _Lista extends StatelessWidget {
+  final DespachoPreparacion data;
+  final bool verPaso1;
+  final bool enviando;
+  final ValueChanged<DespachoProductoPreparacion> onAbrir;
+  final VoidCallback onComenzar;
+  final VoidCallback onFinalizar;
+  final VoidCallback onVolverEmbalaje;
+  final VoidCallback onCerrar;
+
+  const _Lista({
+    super.key,
+    required this.data,
+    required this.verPaso1,
+    required this.enviando,
+    required this.onAbrir,
+    required this.onComenzar,
+    required this.onFinalizar,
+    required this.onVolverEmbalaje,
+    required this.onCerrar,
+  });
+
+  String? _tiempo() {
+    final inicio = data.inicio;
+    if (inicio == null) return null;
+    final fin = data.fin;
+    final minutos = (fin ?? DateTime.now()).difference(inicio).inMinutes.abs();
+    final quien = data.preparadoPor ?? '—';
+    return fin != null
+        ? 'Preparado por $quien en $minutos min (${despachoDiaHora(inicio)} a ${despachoHora(fin)})'
+        : 'En preparación por $quien desde ${despachoDiaHora(inicio)} · $minutos min';
+  }
+
+  Widget _pie() {
+    if (verPaso1) {
+      return DespachoPie(
+        secundario: 'Cerrar',
+        onSecundario: onCerrar,
+        principal: 'Volver al embalaje',
+        iconoPrincipal: Icons.arrow_back,
+        onPrincipal: onVolverEmbalaje,
+      );
+    }
+    // Como la web: "Volver" y "Guardar y salir" los ve cualquiera; el botón principal, solo quien prepara.
+    if (data.estado == EstadoDespacho.porPreparar) {
+      return DespachoPie(
+        secundario: 'Volver',
+        iconoSecundario: Icons.arrow_back,
+        onSecundario: onCerrar,
+        principal: data.puedePreparar ? 'Comenzar preparación' : null,
+        iconoPrincipal: Icons.play_circle_outline,
+        onPrincipal: onComenzar,
+        cargando: enviando,
+      );
+    }
+    if (data.preparando) {
+      return DespachoPie(
+        secundario: 'Guardar y salir',
+        iconoSecundario: Icons.arrow_back,
+        onSecundario: onCerrar,
+        principal: data.puedePreparar ? 'Finalizar preparación' : null,
+        onPrincipal: data.todosConfirmados && data.incidenciasAbiertas == 0 ? onFinalizar : null,
+        cargando: enviando,
+      );
+    }
+    return DespachoPie(secundario: 'Cerrar', onSecundario: onCerrar);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final verde = despachoVerde(context);
+    final unidades = data.totalUnidades;
+    final verificadas = data.totalVerificadas;
+    final tiempo = _tiempo();
+    final porPreparar = data.estado == EstadoDespacho.porPreparar;
+
+    // La razón de que "Finalizar" no se pueda tocar (en la web es un globo al pasar el mouse).
+    final motivo = !data.preparando || !data.puedePreparar
+        ? null
+        : data.incidenciasAbiertas > 0
+        ? 'Hay incidencias abiertas'
+        : !data.todosConfirmados
+        ? 'Confirma todos los productos'
+        : null;
+
+    return Column(
+      children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Cliente', style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+                        Text(data.cliente ?? '—', style: theme.textTheme.bodyLarge),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Wrap(
+                    direction: Axis.vertical,
+                    crossAxisAlignment: WrapCrossAlignment.end,
+                    spacing: 6,
+                    children: [
+                      DespachoEstadoPill(estado: data.estado),
+                      if (data.modalidad != null) DespachoModalidadChip(modalidad: data.modalidad!),
+                    ],
+                  ),
+                ],
+              ),
+              Divider(height: 24, color: scheme.outlineVariant),
+              Row(
+                children: [
+                  Expanded(
+                    child: DespachoDato(etiqueta: 'Códigos', valor: '${data.productos.length}'),
+                  ),
+                  Expanded(
+                    child: DespachoDato(etiqueta: 'Unidades', valor: '$unidades'),
+                  ),
+                  Expanded(
+                    child: DespachoDato(etiqueta: 'Verificadas', valor: '$verificadas/$unidades'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: unidades > 0 ? verificadas / unidades : 0,
+                  minHeight: 6,
+                  color: verde,
+                  backgroundColor: scheme.surfaceContainerHighest,
+                  semanticsLabel: 'Unidades verificadas',
+                ),
+              ),
+              if (tiempo != null) ...[
+                const SizedBox(height: 8),
+                Text(tiempo, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+              ],
+              if (data.preparando && data.incidenciasAbiertas > 0) ...[
+                const SizedBox(height: 12),
+                DespachoAvisoDetenido(abiertas: data.incidenciasAbiertas),
+              ],
+              if (motivo != null) ...[
+                const SizedBox(height: 8),
+                Text(motivo, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+              ],
+              const AppSectionTitle('Lista de productos'),
+              if (data.productos.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Text(
+                    'La venta no tiene productos para despachar.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                )
+              else
+                for (final p in data.productos)
+                  _FilaProducto(producto: p, porPreparar: porPreparar, onTap: porPreparar ? null : () => onAbrir(p)),
+            ],
+          ),
+        ),
+        _pie(),
+      ],
+    );
+  }
+}
+
+class _FilaProducto extends StatelessWidget {
+  final DespachoProductoPreparacion producto;
+  final bool porPreparar;
+  final VoidCallback? onTap;
+
+  const _FilaProducto({required this.producto, required this.porPreparar, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final p = producto;
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+        ),
+        child: Row(
+          children: [
+            DespachoFotoProducto(img: p.img, codigo: p.codigo, nombre: p.nombre),
+            const SizedBox(width: 12),
+            // En la lista: el código, la categoría y debajo la marca, sin la descripción (pedido del cliente; el
+            // nombre sigue en la verificación del producto).
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(p.codigo, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
+                  Text(
+                    p.categoria ?? 'Sin categoría',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                  Text(
+                    p.marca ?? 'Sin marca',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            if (porPreparar)
+              Text('${formatQuantity(p.cantidad)} und.', style: theme.textTheme.bodyMedium)
+            else ...[
+              Text(
+                '${p.verificadas}/${p.unidades}',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(width: 6),
+              p.verificado
+                  ? Icon(Icons.check_circle_outline, color: despachoVerde(context), semanticLabel: 'Confirmado')
+                  : Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

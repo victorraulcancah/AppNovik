@@ -913,7 +913,7 @@ void main() {
       );
       expect(
         () => forbidden.editNote('t', noteId: 1, texto: 'x'),
-        throwsA(predicate((e) => '$e'.contains('No tienes permiso para esta acción'))),
+        throwsA(predicate((e) => '$e'.contains('Solo puedes editar tus notas'))),
       );
 
       for (final reason in ['No hay cambios en la nota', 'Escribe la nota', 'No se puede editar una nota eliminada']) {

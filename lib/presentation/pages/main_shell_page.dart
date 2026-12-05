@@ -10,6 +10,7 @@ import '../providers/shell_navigation.dart';
 import 'account_statement_page.dart';
 import 'clients_page.dart';
 import 'debts_page.dart';
+import 'despachos/despachos_page.dart';
 import 'documents_page.dart';
 import 'gestion_page.dart';
 import 'inicio_page.dart';
@@ -42,6 +43,9 @@ class _AppModulo {
   final String? modulo;
   final String? exige;
 
+  /// Entradas que no son un módulo de la base y se ven por rol (como el menú de la web): con alguno de estos.
+  final List<String>? roles;
+
   const _AppModulo(
     this.slug,
     this.titulo,
@@ -51,11 +55,13 @@ class _AppModulo {
     this.permiso,
     this.modulo,
     this.exige,
+    this.roles,
   });
 
   /// ¿Lo ve este usuario?
   bool visiblePara(SessionContextEntity session) {
     if (siempre) return true;
+    if (roles != null) return roles!.any(session.hasRole);
     if (modulo != null) {
       return session.hasModule(modulo!) && (exige == null || session.can(exige!));
     }
@@ -143,6 +149,14 @@ const _catalogo = [
     'Lista de precios',
     Icons.attach_money_outlined,
     Icons.attach_money,
+  ),
+  // Gestión de despachos: no es un módulo de la base; en la web el menú lo muestra a estos roles.
+  _AppModulo(
+    'gestion-despachos',
+    'Despachos',
+    Icons.local_shipping_outlined,
+    Icons.local_shipping,
+    roles: ['Ceo Empresa', 'auxiliar almacen'],
   ),
 ];
 
@@ -265,6 +279,7 @@ class _MainShellPageState extends State<MainShellPage> {
             'usuarios' => const UsersPage(),
             'pagos-vendedores' => const SellerPaymentsPage(),
             'lista-de-precios' => const PriceListsPage(),
+            'gestion-despachos' => const DespachosPage(),
             'stock' => const StockPage(),
             'agregar-stock' => const StockAddPage(embedded: true),
             'actualizar-stock' => const StockPage(mode: StockMode.update),

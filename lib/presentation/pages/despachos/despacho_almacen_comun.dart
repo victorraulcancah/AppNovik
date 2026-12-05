@@ -1,0 +1,436 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import '../../../domain/entities/despacho_almacen_entity.dart';
+import '../../../domain/entities/despacho_entity.dart';
+import '../../../theme/app_theme.dart';
+import '../../widgets/product_image.dart';
+import '../../widgets/product_image_viewer.dart';
+
+// Piezas comunes de la preparación, el embalaje y la entrega de un pedido (pantalla del "ojito" de la web).
+
+/// Verde de "verificado" y "entregado"; en oscuro, más claro para que se lea sobre el fondo.
+Color despachoVerde(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark ? const Color(0xFF4ADE80) : const Color(0xFF15803D);
+
+/// El color de un estado, ajustado para leerse como texto en claro y en oscuro.
+Color despachoTextoDe(BuildContext context, Color base) {
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  return HSLColor.fromColor(base).withLightness(dark ? 0.72 : 0.32).toColor();
+}
+
+/// "03/12/26 3:05 pm", como la web.
+String despachoFechaHora(DateTime d) => DateFormat('dd/MM/yy h:mm a').format(d).toLowerCase();
+
+/// "03/12 3:05 pm".
+String despachoDiaHora(DateTime d) => DateFormat('dd/MM h:mm a').format(d).toLowerCase();
+
+/// "3:05 pm".
+String despachoHora(DateTime d) => DateFormat('h:mm a').format(d).toLowerCase();
+
+/// Kilos con hasta dos decimales ("12.5 kg").
+String despachoKg(double n) => '${NumberFormat('#,##0.##', 'en_US').format(n)} kg';
+
+/// El estado del despacho como píldora (pedido del cliente, igual que en la lista): borde y texto del color del
+/// estado sobre un fondo suave del mismo color.
+class DespachoEstadoPill extends StatelessWidget {
+  final EstadoDespacho estado;
+  const DespachoEstadoPill({super.key, required this.estado});
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(
+        color: estado.color.withValues(alpha: dark ? 0.18 : 0.08),
+        border: Border.all(color: estado.color.withValues(alpha: 0.35)),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        estado.etiqueta,
+        style: TextStyle(color: despachoTextoDe(context, estado.color), fontSize: 12, fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+}
+
+/// La modalidad (Delivery, Agencia, Retiro) en un recuadro con su ícono.
+class DespachoModalidadChip extends StatelessWidget {
+  final ModalidadDespacho modalidad;
+  const DespachoModalidadChip({super.key, required this.modalidad});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        border: Border.all(color: scheme.outlineVariant),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(modalidad.icono, size: 16, color: despachoTextoDe(context, const Color(0xFF0284C7))),
+          const SizedBox(width: 6),
+          Text(modalidad.lista, style: Theme.of(context).textTheme.bodySmall),
+        ],
+      ),
+    );
+  }
+}
+
+/// Aviso de preparación detenida (pedido del cliente, video del 04/12): con incidencias sin resolver el pedido no
+/// sigue; se resuelven desde "Incidencias abiertas" de la lista.
+class DespachoAvisoDetenido extends StatelessWidget {
+  final int abiertas;
+  const DespachoAvisoDetenido({super.key, required this.abiertas});
+
+  @override
+  Widget build(BuildContext context) {
+    if (abiertas <= 0) return const SizedBox.shrink();
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    const ambar = Color(0xFFF59E0B);
+    final texto = dark ? const Color(0xFFFCD34D) : const Color(0xFF92400E);
+    final una = abiertas == 1;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: dark ? ambar.withValues(alpha: 0.14) : const Color(0xFFFFFBEB),
+        border: Border.all(color: dark ? ambar.withValues(alpha: 0.4) : const Color(0xFFFDE68A)),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.warning_amber_rounded, color: ambar, size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                style: TextStyle(color: texto, fontSize: 13),
+                children: [
+                  const TextSpan(
+                    text: 'Preparación detenida: ',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  TextSpan(
+                    text:
+                        '$abiertas incidencia${una ? '' : 's'} abierta${una ? '' : 's'}. Sigue cuando se '
+                        'resuelva${una ? '' : 'n'} desde «Incidencias abiertas».',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Etiqueta gris pequeña y el dato en grande (Códigos, Unidades, Verificadas…).
+class DespachoDato extends StatelessWidget {
+  final String etiqueta;
+  final String valor;
+  final Color? color;
+  const DespachoDato({super.key, required this.etiqueta, required this.valor, this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(etiqueta, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+        Text(
+          valor,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+            color: color,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Foto del producto. Con foto, tocarla la abre en grande como en Productos (zoom y Compartir); sin foto, el
+/// recuadro con el ícono.
+class DespachoFotoProducto extends StatelessWidget {
+  final String? img;
+  final double size;
+  final String codigo;
+  final String nombre;
+
+  const DespachoFotoProducto({
+    super.key,
+    required this.img,
+    required this.codigo,
+    required this.nombre,
+    this.size = 48,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final path = img;
+    if (path == null) {
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(10)),
+        child: Icon(Icons.image_outlined, size: size * 0.45, color: scheme.onSurfaceVariant),
+      );
+    }
+    return Semantics(
+      button: true,
+      label: 'Ver foto de $codigo',
+      child: GestureDetector(
+        onTap: () => openProductImage(context, path: path, title: nombre, code: codigo),
+        child: ProductImage(path: path, size: size),
+      ),
+    );
+  }
+}
+
+/// Pie fijo de la pantalla: el botón secundario (Volver, Cerrar…) y, si hay, el principal. Siempre del mismo alto,
+/// así nada se mueve al cambiar de estado (regla del cliente).
+class DespachoPie extends StatelessWidget {
+  final String secundario;
+  final IconData? iconoSecundario;
+  final VoidCallback? onSecundario;
+  final String? principal;
+  final IconData? iconoPrincipal;
+  final VoidCallback? onPrincipal;
+  final bool cargando;
+
+  /// Línea gris sobre los botones (el estado del pedido, como la web). Vacía ocupa igual su lugar.
+  final String? nota;
+
+  const DespachoPie({
+    super.key,
+    required this.secundario,
+    this.iconoSecundario,
+    required this.onSecundario,
+    this.principal,
+    this.iconoPrincipal,
+    this.onPrincipal,
+    this.cargando = false,
+    this.nota,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    Widget etiqueta(String texto, IconData? icono) => Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (icono != null) ...[Icon(icono, size: 20), const SizedBox(width: 8)],
+        Flexible(
+          child: Text(texto, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis),
+        ),
+      ],
+    );
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLowest,
+        border: Border(top: BorderSide(color: scheme.outlineVariant)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (nota != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    nota!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ),
+              _botones(context, etiqueta),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _botones(BuildContext context, Widget Function(String texto, IconData? icono) etiqueta) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Row(
+      children: [
+        Expanded(
+          flex: 2,
+          child: OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: scheme.onSurface,
+              side: BorderSide(color: scheme.outline),
+              minimumSize: const Size(0, 52),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radius)),
+            ),
+            onPressed: cargando ? null : onSecundario,
+            child: etiqueta(secundario, iconoSecundario),
+          ),
+        ),
+        if (principal != null) ...[
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 3,
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 52),
+                backgroundColor: AppTheme.strongFill(theme.brightness),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: cargando ? null : onPrincipal,
+              child: cargando
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white),
+                    )
+                  : etiqueta(principal!, iconoPrincipal),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Línea de tiempo del despacho: cada paso con su color, quién lo hizo y cuándo, unidos por una línea (pedido del
+/// cliente: que se vea el recorrido).
+class DespachoHistorialView extends StatelessWidget {
+  final List<DespachoPasoHistorial> pasos;
+  const DespachoHistorialView({super.key, required this.pasos});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < pasos.length; i++)
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: 14,
+                  child: Column(
+                    children: [
+                      Container(
+                        margin: const EdgeInsets.only(top: 5),
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(color: pasos[i].estado.color, shape: BoxShape.circle),
+                      ),
+                      if (i < pasos.length - 1)
+                        Expanded(
+                          child: Container(
+                            width: 2,
+                            margin: const EdgeInsets.symmetric(vertical: 2),
+                            decoration: BoxDecoration(
+                              color: scheme.outlineVariant,
+                              borderRadius: BorderRadius.circular(1),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(bottom: i < pasos.length - 1 ? 14 : 0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.end,
+                          children: [
+                            Text(
+                              pasos[i].titulo,
+                              style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                            if (pasos[i].fecha != null)
+                              Text(
+                                despachoFechaHora(pasos[i].fecha!),
+                                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                              ),
+                          ],
+                        ),
+                        if (pasos[i].por != null || pasos[i].detalle != null)
+                          Text(
+                            [pasos[i].por, pasos[i].detalle].whereType<String>().join(' · '),
+                            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// La firma de quien recibió (data URL PNG del servidor), sobre fondo claro para que se vea también en modo oscuro.
+class DespachoFirmaGuardada extends StatelessWidget {
+  final String dataUrl;
+  const DespachoFirmaGuardada({super.key, required this.dataUrl});
+
+  static Uint8List? _bytesDe(String dataUrl) {
+    final coma = dataUrl.indexOf(',');
+    if (coma < 0) return null;
+    try {
+      return base64Decode(dataUrl.substring(coma + 1).trim());
+    } on FormatException {
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bytes = _bytesDe(dataUrl);
+    if (bytes == null || bytes.isEmpty) return const SizedBox.shrink();
+    return Container(
+      height: 96,
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Image.memory(
+        bytes,
+        fit: BoxFit.contain,
+        semanticLabel: 'Firma de quien recibió',
+        errorBuilder: (_, _, _) => const Center(child: Text('No se pudo mostrar la firma')),
+      ),
+    );
+  }
+}

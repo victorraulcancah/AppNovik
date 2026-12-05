@@ -1,0 +1,291 @@
+import 'package:flutter/material.dart';
+
+/// Gestión de despachos (módulo de la web `gestion-despachos`, ver `GestionDespachosController` en 7power): las
+/// ventas a despachar en sus 6 estados. Tipos comunes a todo el módulo; cada parte (Información de despacho,
+/// almacén, reportes, agencias) tiene los suyos en su propio archivo.
+
+/// Los 6 estados en orden, con el color e ícono de la web (pedido del cliente: cada estado con su color).
+enum EstadoDespacho {
+  porConfirmar('por_confirmar', 'Por confirmar', 'Por confirmar', 'Pendiente de confirmación del vendedor',
+      Color(0xFFB45309), Icons.assignment_outlined),
+  porPreparar('por_preparar', 'Por preparar', 'Por preparar', 'Pendiente de atención de almacén', Color(0xFF64748B),
+      Icons.inventory_2_outlined),
+  preparando('preparando', 'Preparando', 'Preparando', 'Preparación en proceso', Color(0xFF0284C7),
+      Icons.qr_code_scanner),
+  listo('listo', 'Listos', 'Listo', 'Preparación finalizada', Color(0xFF2563EB), Icons.inventory),
+  enCamino('en_camino', 'En camino', 'En camino', 'Pedido en traslado', Color(0xFF0E7490), Icons.local_shipping_outlined),
+  entregado('entregado', 'Entregados', 'Entregado', 'Proceso culminado', Color(0xFF15803D), Icons.check_circle_outline);
+
+  /// Valor que usa el backend (`por_confirmar`…).
+  final String key;
+
+  /// Nombre de la tarjeta (plural: "Listos", "Entregados").
+  final String titulo;
+
+  /// Nombre de la etiqueta de una fila (singular: "Listo", "Entregado").
+  final String etiqueta;
+  final String descripcion;
+  final Color color;
+  final IconData icono;
+
+  const EstadoDespacho(this.key, this.titulo, this.etiqueta, this.descripcion, this.color, this.icono);
+
+  static EstadoDespacho fromKey(String? key) =>
+      values.firstWhere((e) => e.key == key, orElse: () => EstadoDespacho.porConfirmar);
+}
+
+/// Modalidad de entrega que elige el vendedor en la Información de despacho.
+enum ModalidadDespacho {
+  delivery('delivery', 'Delivery (Lima)', 'Delivery', Icons.local_shipping_outlined),
+  agencia('agencia', 'Envío a agencia', 'Agencia', Icons.apartment_outlined),
+  tienda('tienda', 'Retiro en tienda', 'Retiro', Icons.storefront_outlined);
+
+  final String key;
+
+  /// Nombre en el formulario ("Delivery (Lima)").
+  final String titulo;
+
+  /// Nombre corto en la lista ("Delivery").
+  final String lista;
+  final IconData icono;
+
+  const ModalidadDespacho(this.key, this.titulo, this.lista, this.icono);
+
+  static ModalidadDespacho? fromKey(String? key) {
+    for (final m in values) {
+      if (m.key == key) return m;
+    }
+    return null;
+  }
+}
+
+/// Dirección del delivery para abrirla en Waze o Google Maps: el texto completo y la calle con su ubigeo.
+class RutaDespacho {
+  final String texto;
+  final String direccion;
+  final String? departmentId;
+  final String? provinceId;
+  final String? districtId;
+
+  const RutaDespacho({
+    required this.texto,
+    required this.direccion,
+    this.departmentId,
+    this.provinceId,
+    this.districtId,
+  });
+}
+
+/// Lo verificado de un pedido que se está preparando, en unidades (Preparando 5/10).
+class AvancePreparacion {
+  final int verificadas;
+  final int unidades;
+  const AvancePreparacion({required this.verificadas, required this.unidades});
+}
+
+/// Un pedido de la lista (una fila de la tabla de la web).
+class FilaDespacho {
+  final int saleId;
+
+  /// Documento de la venta: factura o boleta si tiene comprobante (F001-2451); si no, la nota de venta (V001-7556).
+  final String documento;
+  final DateTime? fecha;
+  final String? cliente;
+  final String? ejecutivo;
+  final ModalidadDespacho? modalidad;
+  final EstadoDespacho estado;
+
+  /// Destino corto: el distrito del delivery, la agencia o el almacén de retiro.
+  final String? destino;
+  final RutaDespacho? ruta;
+  final bool cobrar;
+  final double? importe;
+
+  /// `PEN` o `USD`.
+  final String? moneda;
+  final int? bultos;
+  final String? chofer;
+
+  /// La orden de despacho (D001-0006): existe desde que se confirma.
+  final String? despacho;
+
+  /// Quien tiene el pedido en su etapa: el auxiliar que prepara o embaló, o el chofer (nombre e inicial).
+  final String? responsable;
+  final AvancePreparacion? avance;
+
+  /// Devuelto por almacén para corrección: lo que hay que corregir.
+  final String? devuelto;
+
+  /// Incidencias sin resolver del pedido.
+  final int incidencias;
+
+  const FilaDespacho({
+    required this.saleId,
+    required this.documento,
+    required this.fecha,
+    required this.cliente,
+    required this.ejecutivo,
+    required this.modalidad,
+    required this.estado,
+    required this.destino,
+    required this.ruta,
+    required this.cobrar,
+    required this.importe,
+    required this.moneda,
+    required this.bultos,
+    required this.chofer,
+    required this.despacho,
+    required this.responsable,
+    required this.avance,
+    required this.devuelto,
+    required this.incidencias,
+  });
+
+  String get simbolo => moneda == 'USD' ? r'$' : 'S/';
+}
+
+/// La lista de la Gestión de despachos y lo que puede hacer el usuario (lo decide el servidor por su rol).
+class ListaDespachos {
+  final List<FilaDespacho> filas;
+
+  /// Vendedor: solo ve sus pedidos.
+  final bool soloPropios;
+
+  /// Abre el documento de la venta y la Información de despacho: todos menos almacén y chofer.
+  final bool puedeAbrir;
+
+  /// Prepara y embala: todos menos el vendedor y el chofer.
+  final bool puedePreparar;
+
+  /// Saca el pedido a reparto (En camino) y lo entrega.
+  final bool puedeRepartir;
+
+  /// Solo chofer: ve los pedidos que le tocan.
+  final bool esChofer;
+  final bool puedeReporte;
+
+  /// Cambia el estado de las incidencias (darles solución).
+  final bool puedeResolver;
+
+  const ListaDespachos({
+    required this.filas,
+    required this.soloPropios,
+    required this.puedeAbrir,
+    required this.puedePreparar,
+    required this.puedeRepartir,
+    required this.esChofer,
+    required this.puedeReporte,
+    required this.puedeResolver,
+  });
+}
+
+/// Filtros del botón de filtros. Las fechas las aplica el servidor (sin fechas: lo que está en curso y los entregados
+/// de hoy); lo demás se filtra en la app, así las tarjetas de estado cuentan lo filtrado.
+class FiltrosDespachos {
+  final DateTimeRange? fechas;
+  final ModalidadDespacho? modalidad;
+  final List<String> ejecutivos;
+  final List<String> clientes;
+
+  const FiltrosDespachos({this.fechas, this.modalidad, this.ejecutivos = const [], this.clientes = const []});
+
+  int get cuantos => (fechas != null ? 1 : 0) + (modalidad != null ? 1 : 0) + (ejecutivos.isNotEmpty ? 1 : 0) +
+      (clientes.isNotEmpty ? 1 : 0);
+
+  FiltrosDespachos copyWith({
+    DateTimeRange? fechas,
+    bool sinFechas = false,
+    ModalidadDespacho? modalidad,
+    bool sinModalidad = false,
+    List<String>? ejecutivos,
+    List<String>? clientes,
+  }) =>
+      FiltrosDespachos(
+        fechas: sinFechas ? null : (fechas ?? this.fechas),
+        modalidad: sinModalidad ? null : (modalidad ?? this.modalidad),
+        ejecutivos: ejecutivos ?? this.ejecutivos,
+        clientes: clientes ?? this.clientes,
+      );
+}
+
+/// Estado de una incidencia del despacho, con su color (el de la web).
+enum EstadoIncidencia {
+  pendiente('pendiente', 'Pendiente', Color(0xFFE11D48), Icons.error_outline),
+  enRevision('en_revision', 'En revisión', Color(0xFFD97706), Icons.schedule),
+  resuelta('resuelta', 'Resuelta', Color(0xFF15803D), Icons.check_circle_outline);
+
+  final String key;
+  final String titulo;
+  final Color color;
+  final IconData icono;
+
+  const EstadoIncidencia(this.key, this.titulo, this.color, this.icono);
+
+  static EstadoIncidencia fromKey(String? key) =>
+      values.firstWhere((e) => e.key == key, orElse: () => EstadoIncidencia.pendiente);
+}
+
+/// Una incidencia de un pedido (producto dañado, cliente ausente…): quién la registró, en qué etapa y su solución.
+class IncidenciaDespacho {
+  final int id;
+
+  /// INC-0001.
+  final String codigo;
+  final int saleId;
+  final String documento;
+  final String motivo;
+  final String motivoTexto;
+
+  /// Estado del pedido cuando se registró.
+  final EstadoDespacho etapa;
+  final String? comentario;
+  final EstadoIncidencia estado;
+  final String? solucion;
+  final String registradoPor;
+  final String? resueltoPor;
+  final DateTime? fecha;
+
+  /// Minutos abierta (o hasta que se resolvió).
+  final int minutos;
+
+  const IncidenciaDespacho({
+    required this.id,
+    required this.codigo,
+    required this.saleId,
+    required this.documento,
+    required this.motivo,
+    required this.motivoTexto,
+    required this.etapa,
+    required this.comentario,
+    required this.estado,
+    required this.solucion,
+    required this.registradoPor,
+    required this.resueltoPor,
+    required this.fecha,
+    required this.minutos,
+  });
+}
+
+/// Un motivo de incidencia que se puede registrar en la etapa actual del pedido.
+class MotivoIncidencia {
+  final String value;
+  final String label;
+  const MotivoIncidencia({required this.value, required this.label});
+}
+
+/// Lo que devuelve `GET /gestion-despachos/{saleId}/incidencias`: los motivos permitidos ahora (vacío si en este
+/// estado o para este usuario no se registran) y las incidencias que ya tiene el pedido.
+class IncidenciasPedido {
+  final EstadoDespacho estado;
+  final List<MotivoIncidencia> motivos;
+  final List<IncidenciaDespacho> incidencias;
+
+  const IncidenciasPedido({required this.estado, required this.motivos, required this.incidencias});
+}
+
+/// Tiempo legible a partir de minutos, como la web: "45 min", "3 h 10 min", "2 d 4 h".
+String tiempoDespacho(int minutos) {
+  if (minutos < 60) return '$minutos min';
+  if (minutos < 1440) return '${minutos ~/ 60} h ${minutos % 60} min';
+  return '${minutos ~/ 1440} d ${(minutos % 1440) ~/ 60} h';
+}

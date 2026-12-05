@@ -1,0 +1,302 @@
+import 'dart:math' as math;
+
+import 'despacho_entity.dart';
+
+/// Almacén y reparto de un pedido de la Gestión de despachos (ver `GestionDespachosController` en 7power): la
+/// preparación (paso 1), el embalaje y la documentación (paso 2), la salida (En camino), la entrega y el historial
+/// de pasos. Es lo que abre el "ojito" de la web desde "Por preparar" en adelante.
+
+/// Un producto del pedido en la preparación, con lo verificado: si el código de barras coincidió, los números de
+/// serie escaneados y si se confirmó.
+class DespachoProductoPreparacion {
+  /// Línea de la venta (`product_sale.id`): con ella se guarda la verificación.
+  final int productSaleId;
+  final String codigo;
+  final String nombre;
+  final String? descripcion;
+  final String? categoria;
+  final String? marca;
+
+  /// Foto como la guarda el servidor (`/storage/images/...`) o `null` sin foto.
+  final String? img;
+
+  /// Código de barras registrado en el producto (EAN). Sin él no se puede escanear.
+  final String? codBarra;
+  final double cantidad;
+  final bool codigoOk;
+  final List<String> series;
+  final bool verificado;
+
+  const DespachoProductoPreparacion({
+    required this.productSaleId,
+    required this.codigo,
+    required this.nombre,
+    required this.descripcion,
+    required this.categoria,
+    required this.marca,
+    required this.img,
+    required this.codBarra,
+    required this.cantidad,
+    required this.codigoOk,
+    required this.series,
+    required this.verificado,
+  });
+
+  /// Unidades a preparar: una cantidad con decimales cuenta como la unidad siguiente (como la web y el servidor).
+  int get unidades => cantidad.ceil();
+
+  /// Unidades verificadas: todas si se confirmó el producto; si no, las que ya tienen número de serie.
+  int get verificadas => verificado ? unidades : math.min(series.length, unidades);
+}
+
+/// Paso 1 de almacén (`GET /gestion-despachos/{saleId}/preparacion`).
+class DespachoPreparacion {
+  final int saleId;
+
+  /// Nota de venta (V001-7359).
+  final String documento;
+  final String? cliente;
+  final ModalidadDespacho? modalidad;
+  final EstadoDespacho estado;
+
+  /// 1 = preparación; 2 = embalaje y documentación (también en Listo, En camino y Entregado).
+  final int paso;
+  final DateTime? inicio;
+  final DateTime? fin;
+  final String? preparadoPor;
+  final List<DespachoProductoPreparacion> productos;
+
+  /// Prepara y embala: todos menos el vendedor y el chofer.
+  final bool puedePreparar;
+
+  /// Incidencias sin resolver: con alguna, la preparación no sigue.
+  final int incidenciasAbiertas;
+
+  const DespachoPreparacion({
+    required this.saleId,
+    required this.documento,
+    required this.cliente,
+    required this.modalidad,
+    required this.estado,
+    required this.paso,
+    required this.inicio,
+    required this.fin,
+    required this.preparadoPor,
+    required this.productos,
+    required this.puedePreparar,
+    required this.incidenciasAbiertas,
+  });
+
+  int get totalUnidades => productos.fold(0, (s, p) => s + p.unidades);
+  int get totalVerificadas => productos.fold(0, (s, p) => s + p.verificadas);
+  bool get todosConfirmados => productos.isNotEmpty && productos.every((p) => p.verificado);
+
+  /// Preparando y todavía en el paso 1 (se verifican los productos).
+  bool get preparando => estado == EstadoDespacho.preparando && paso == 1;
+}
+
+/// Lo que registró el vendedor en la Información de despacho, en texto listo para mostrar (`detalleDespacho`).
+class DespachoDetalle {
+  final ModalidadDespacho? modalidad;
+  final String? receptor;
+  final String? documento;
+  final String? telefono;
+  final bool cobrar;
+  final double? importe;
+
+  /// `PEN` o `USD`.
+  final String moneda;
+  final String? agencia;
+  final String? sucursal;
+  final String? sucursalDireccion;
+  final String? destino;
+
+  /// `recojo` o `domicilio`.
+  final String? entregaAgencia;
+
+  /// `origen` o `destino`.
+  final String? pagoFlete;
+  final String? direccion;
+  final String? ubicacion;
+  final String? distrito;
+  final String? referencia;
+
+  /// Ya formateada por el servidor (02/12/2026).
+  final String? fechaEntrega;
+  final String? horario;
+  final String? almacen;
+  final String? almacenDireccion;
+  final String? indicaciones;
+
+  const DespachoDetalle({
+    required this.modalidad,
+    required this.receptor,
+    required this.documento,
+    required this.telefono,
+    required this.cobrar,
+    required this.importe,
+    required this.moneda,
+    required this.agencia,
+    required this.sucursal,
+    required this.sucursalDireccion,
+    required this.destino,
+    required this.entregaAgencia,
+    required this.pagoFlete,
+    required this.direccion,
+    required this.ubicacion,
+    required this.distrito,
+    required this.referencia,
+    required this.fechaEntrega,
+    required this.horario,
+    required this.almacen,
+    required this.almacenDireccion,
+    required this.indicaciones,
+  });
+
+  String get simbolo => moneda == 'USD' ? r'$' : 'S/';
+}
+
+/// Un paso del despacho con quién lo hizo y cuándo (pedido del cliente: registrar quién hace cada proceso).
+class DespachoPasoHistorial {
+  final EstadoDespacho estado;
+  final String titulo;
+  final DateTime? fecha;
+
+  /// Nombre e inicial del apellido ("Gustavo M.").
+  final String? por;
+  final String? detalle;
+
+  const DespachoPasoHistorial({
+    required this.estado,
+    required this.titulo,
+    required this.fecha,
+    required this.por,
+    required this.detalle,
+  });
+}
+
+/// Un usuario con rol chofer de la empresa, para asignarle la salida.
+class DespachoChofer {
+  final int id;
+  final String name;
+  const DespachoChofer({required this.id, required this.name});
+}
+
+/// La guía de remisión de la venta (TG01-0003).
+class DespachoGuia {
+  final int id;
+  final String numero;
+  const DespachoGuia({required this.id, required this.numero});
+}
+
+/// Paso 2 de almacén (`GET /gestion-despachos/{saleId}/embalaje`): embalaje, documentación, salida y entrega.
+class DespachoEmbalaje {
+  final int saleId;
+
+  /// Nota de venta (V001-7359).
+  final String documento;
+
+  /// Código del despacho (D001-0010): el que va en las etiquetas.
+  final String? codigo;
+  final EstadoDespacho estado;
+  final int paso;
+  final DespachoDetalle detalle;
+  final int unidades;
+  final int verificadas;
+  final int? bultos;
+
+  /// Peso que vale: el escrito a mano o el calculado con los productos.
+  final double peso;
+  final double pesoCalculado;
+  final bool pesoManual;
+  final bool conGuia;
+  final DespachoGuia? guia;
+  final DateTime? listoAt;
+  final List<DespachoPasoHistorial> historial;
+
+  /// Firma de quien recibió, como data URL (`data:image/png;base64,...`), si se firmó al entregar.
+  final String? firma;
+  final bool puedePreparar;
+  final int incidenciasAbiertas;
+
+  /// Saca el pedido a reparto y lo entrega: todos menos el vendedor.
+  final bool puedeRepartir;
+
+  /// Solo chofer: el que marca la salida se lleva el pedido.
+  final bool esChofer;
+
+  /// Chofer que lleva el pedido.
+  final String? chofer;
+  final List<DespachoChofer> choferes;
+
+  const DespachoEmbalaje({
+    required this.saleId,
+    required this.documento,
+    required this.codigo,
+    required this.estado,
+    required this.paso,
+    required this.detalle,
+    required this.unidades,
+    required this.verificadas,
+    required this.bultos,
+    required this.peso,
+    required this.pesoCalculado,
+    required this.pesoManual,
+    required this.conGuia,
+    required this.guia,
+    required this.listoAt,
+    required this.historial,
+    required this.firma,
+    required this.puedePreparar,
+    required this.incidenciasAbiertas,
+    required this.puedeRepartir,
+    required this.esChofer,
+    required this.chofer,
+    required this.choferes,
+  });
+
+  /// Embalando: se escriben los bultos, el peso y si lleva guía.
+  bool get editable => puedePreparar && estado == EstadoDespacho.preparando && paso == 2;
+
+  /// Los bultos y el peso se corrigen también con el pedido Listo, hasta que sale (pedido del cliente).
+  bool get editaBultos => editable || (puedePreparar && estado == EstadoDespacho.listo);
+}
+
+/// La acción del último tramo que le toca al pedido: salir (En camino) o entregarse. El retiro en tienda pasa de
+/// Listo a Entregado sin salir.
+enum DespachoAccionSalida { enCamino, entregado }
+
+extension DespachoEmbalajeSalida on DespachoEmbalaje {
+  DespachoAccionSalida? get accionSalida {
+    if (!puedeRepartir) return null;
+    final tienda = detalle.modalidad == ModalidadDespacho.tienda;
+    if (estado == EstadoDespacho.listo && !tienda) return DespachoAccionSalida.enCamino;
+    if (estado == EstadoDespacho.enCamino || (estado == EstadoDespacho.listo && tienda)) {
+      return DespachoAccionSalida.entregado;
+    }
+    return null;
+  }
+}
+
+/// Formato de las etiquetas de despacho: A4 (dos por hoja) o ticket de 80 mm (una por etiqueta).
+enum DespachoFormatoEtiqueta {
+  a4('a4', 'A4'),
+  ticket('80mm', 'Ticket 80 mm');
+
+  /// Valor de `?formato=` en el servidor.
+  final String key;
+  final String titulo;
+  const DespachoFormatoEtiqueta(this.key, this.titulo);
+}
+
+/// Lo que se manda al marcar el pedido entregado.
+class DespachoEntrega {
+  final String recibidoPor;
+  final String? recibidoDocumento;
+  final String? observacion;
+
+  /// Firma de quien recibe como data URL (`data:image/png;base64,...`), opcional.
+  final String? firma;
+
+  const DespachoEntrega({required this.recibidoPor, this.recibidoDocumento, this.observacion, this.firma});
+}
