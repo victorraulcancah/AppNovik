@@ -331,11 +331,11 @@ class _EstadosTiles extends StatelessWidget {
                     ),
                   ],
                 ),
-                Text(
-                  e.titulo,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                // Con letra grande o pantalla angosta se achica en vez de cortarse ("Por con…").
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(e.titulo, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
                 ),
               ],
             ),
@@ -371,7 +371,8 @@ class _EstadosTiles extends StatelessWidget {
 }
 
 /// Sobre la lista (diseño del cliente): lo que se ve con su cuenta ("Por confirmar (5)", "Todos (18)") y, a la
-/// derecha, "⚠ Incidencias (2)" (los pedidos en "Incidencia"). Con un estado o las incidencias elegidas, "Ver todos".
+/// derecha, "⚠ Incidencias (2)" (los pedidos en "Incidencia"). Con un estado o las incidencias elegidas, la ✕ vuelve
+/// a "Todos".
 class _ChipsVista extends StatelessWidget {
   final DespachosProvider provider;
   const _ChipsVista({required this.provider});
@@ -383,7 +384,6 @@ class _ChipsVista extends StatelessWidget {
     final abiertas = cargando ? 0 : p.incidenciasAbiertas;
     final scheme = Theme.of(context).colorScheme;
     const ambar = Color(0xFFD97706);
-    final azul = Theme.of(context).brightness == Brightness.dark ? const Color(0xFF7DD3FC) : const Color(0xFF0284C7);
     final filtrado = p.estado != null || p.conIncidencias;
     final titulo = p.conIncidencias ? 'Incidencias' : (p.estado?.titulo ?? 'Todos');
 
@@ -411,19 +411,36 @@ class _ChipsVista extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 4, 10, 4),
         child: Row(
           children: [
-            Flexible(
-              child: Text(
-                cargando ? titulo : '$titulo (${p.filas.length})',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurface,
-                ),
+            Expanded(
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      cargando ? titulo : '$titulo (${p.filas.length})',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  ),
+                  // Volver a "Todos" (también se vuelve tocando de nuevo la tarjeta elegida).
+                  if (filtrado && !cargando)
+                    Tooltip(
+                      message: 'Ver todos',
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: p.verTodos,
+                        child: Padding(
+                          padding: const EdgeInsets.all(6),
+                          child: Icon(Icons.close, size: 18, color: scheme.onSurfaceVariant),
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
-            if (filtrado && !cargando) enlace('Ver todos', azul, p.verTodos),
-            const Spacer(),
             enlace(
               cargando ? 'Incidencias' : 'Incidencias ($abiertas)',
               ambar,
@@ -727,7 +744,8 @@ class _DespachoCard extends StatelessWidget {
                               Expanded(
                                 child: Text(detalle, maxLines: 1, overflow: TextOverflow.ellipsis, style: tenue),
                               ),
-                              if (cobro != null)
+                              if (cobro != null) ...[
+                                const SizedBox(width: 8),
                                 Text(
                                   cobro,
                                   style: theme.textTheme.bodySmall?.copyWith(
@@ -736,6 +754,7 @@ class _DespachoCard extends StatelessWidget {
                                     fontFeatures: const [FontFeature.tabularFigures()],
                                   ),
                                 ),
+                              ],
                             ],
                           ),
                         ),
@@ -781,7 +800,7 @@ class _DespachoCard extends StatelessWidget {
                             principal: boton.principal,
                             onPressed: () => _abrir(context),
                           );
-                          if (c.maxWidth < MediaQuery.textScalerOf(context).scale(300)) {
+                          if (c.maxWidth < MediaQuery.textScalerOf(context).scale(260)) {
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
@@ -817,21 +836,35 @@ class _BotonTarjeta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Azul, como en el diseño del cliente: relleno para lo que toca hacer, celeste suave para ver.
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final fondo = principal ? const Color(0xFF0284C7) : (dark ? const Color(0xFF0C4A6E) : const Color(0xFFE0F2FE));
+    final colorTexto = principal ? Colors.white : (dark ? const Color(0xFFBAE6FD) : const Color(0xFF075985));
     final estilo = ButtonStyle(
+      backgroundColor: WidgetStatePropertyAll(fondo),
+      foregroundColor: WidgetStatePropertyAll(colorTexto),
       visualDensity: VisualDensity.compact,
       // El tema hace los botones de todo el ancho; este va al lado de la orden de despacho.
       minimumSize: const WidgetStatePropertyAll(Size(0, 38)),
       padding: const WidgetStatePropertyAll(EdgeInsets.fromLTRB(14, 0, 8, 0)),
       shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
-      textStyle: const WidgetStatePropertyAll(TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
     );
     final hijo = Row(
       mainAxisSize: MainAxisSize.min,
-      children: [Text(texto), const SizedBox(width: 2), const Icon(Icons.chevron_right, size: 18)],
+      children: [
+        Flexible(
+          child: Text(
+            texto,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+          ),
+        ),
+        const SizedBox(width: 2),
+        const Icon(Icons.chevron_right, size: 18),
+      ],
     );
-    return principal
-        ? FilledButton(style: estilo, onPressed: onPressed, child: hijo)
-        : FilledButton.tonal(style: estilo, onPressed: onPressed, child: hijo);
+    return FilledButton(style: estilo, onPressed: onPressed, child: hijo);
   }
 }
 
