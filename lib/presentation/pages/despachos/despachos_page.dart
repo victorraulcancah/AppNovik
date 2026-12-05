@@ -10,8 +10,6 @@ import '../../../domain/entities/session_context_entity.dart';
 import '../../components/components.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/despachos_provider.dart';
-import '../../providers/reports_provider.dart';
-import '../receipt_page.dart';
 import '../../utils/download_file.dart';
 import 'despacho_acciones.dart';
 import 'despacho_agencias_view.dart';
@@ -271,7 +269,7 @@ class _DespachosTab extends StatelessWidget {
       items: filas,
       emptyIcon: Icons.local_shipping_outlined,
       emptyTitle: p.conIncidencias
-          ? 'Sin incidencias abiertas'
+          ? 'Sin pedidos en incidencia'
           : p.estado != null
           ? 'Sin pedidos en ${p.estado!.titulo.toLowerCase()}'
           : 'No hay pedidos por despachar',
@@ -286,8 +284,9 @@ class _DespachosTab extends StatelessWidget {
   }
 }
 
-/// Las 6 tarjetas de estado con su cuenta (lo filtrado): tocar una filtra la lista por ese estado; tocarla de nuevo
-/// vuelve a "Todos". Alto fijo: nada se mueve al cambiar los números.
+/// Las 6 tarjetas de estado con su cuenta (lo filtrado), en una grilla de 3 × 2 (diseño del cliente, 05/12): tocar una
+/// filtra la lista por ese estado; tocarla de nuevo vuelve a "Todos". Sin pedidos, "—". Alto fijo: nada se mueve al
+/// cambiar los números.
 class _EstadosTiles extends StatelessWidget {
   final DespachosProvider provider;
   const _EstadosTiles({required this.provider});
@@ -298,72 +297,81 @@ class _EstadosTiles extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final cargando = provider.data == null;
     // Alto fijo para el tamaño de letra del teléfono: los números cambian sin que nada se mueva.
-    return SizedBox(
-      height: 30 + MediaQuery.textScalerOf(context).scale(62),
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-        itemCount: EstadoDespacho.values.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, i) {
-          final e = EstadoDespacho.values[i];
-          final elegido = provider.estado == e && !provider.conIncidencias;
-          return SizedBox(
-            width: 124,
-            child: Material(
-              color: elegido ? e.color.withValues(alpha: dark ? 0.22 : 0.10) : scheme.surfaceContainerLowest,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: BorderSide(color: elegido ? e.color : scheme.outlineVariant, width: elegido ? 1.5 : 1),
-              ),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: cargando ? null : () => provider.filtrarEstado(e),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(e.icono, size: 18, color: e.color),
-                          const Spacer(),
-                          Text(
-                            cargando ? '–' : '${provider.conteo(e)}',
-                            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: e.color,
-                              fontFeatures: const [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                        ],
+    final alto = 24 + MediaQuery.textScalerOf(context).scale(46);
+
+    Widget tarjeta(EstadoDespacho e) {
+      final elegido = provider.estado == e && !provider.conIncidencias;
+      final cuenta = cargando ? 0 : provider.conteo(e);
+      return Material(
+        color: elegido ? e.color.withValues(alpha: dark ? 0.22 : 0.10) : scheme.surfaceContainerLowest,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: elegido ? e.color : scheme.outlineVariant, width: elegido ? 1.5 : 1),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: cargando ? null : () => provider.filtrarEstado(e),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    Icon(e.icono, size: 20, color: e.color),
+                    const Spacer(),
+                    Text(
+                      cuenta > 0 ? '$cuenta' : '—',
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: cuenta > 0 ? e.color : scheme.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
-                      Text(
-                        e.titulo,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                      ),
-                      Text(
-                        e.descripcion,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 10.5, color: scheme.onSurfaceVariant),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ),
+                Text(
+                  e.titulo,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                ),
+              ],
             ),
-          );
-        },
+          ),
+        ),
+      );
+    }
+
+    Widget fila(List<EstadoDespacho> estados) => SizedBox(
+      height: alto,
+      child: Row(
+        children: [
+          for (var i = 0; i < estados.length; i++) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(child: tarjeta(estados[i])),
+          ],
+        ],
+      ),
+    );
+
+    const t = EstadoDespacho.tarjetas;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Column(
+        children: [
+          fila(t.sublist(0, 3)),
+          const SizedBox(height: 8),
+          fila(t.sublist(3)),
+        ],
       ),
     );
   }
 }
 
-/// "Todos (N)" e "Incidencias abiertas N", sobre la lista.
+/// Sobre la lista (diseño del cliente): lo que se ve con su cuenta ("Por confirmar (5)", "Todos (18)") y, a la
+/// derecha, "⚠ Incidencias (2)" (los pedidos en "Incidencia"). Con un estado o las incidencias elegidas, "Ver todos".
 class _ChipsVista extends StatelessWidget {
   final DespachosProvider provider;
   const _ChipsVista({required this.provider});
@@ -373,31 +381,58 @@ class _ChipsVista extends StatelessWidget {
     final p = provider;
     final cargando = p.data == null;
     final abiertas = cargando ? 0 : p.incidenciasAbiertas;
+    final scheme = Theme.of(context).colorScheme;
     const ambar = Color(0xFFD97706);
+    final azul = Theme.of(context).brightness == Brightness.dark ? const Color(0xFF7DD3FC) : const Color(0xFF0284C7);
+    final filtrado = p.estado != null || p.conIncidencias;
+    final titulo = p.conIncidencias ? 'Incidencias' : (p.estado?.titulo ?? 'Todos');
+
+    Widget enlace(String texto, Color color, VoidCallback? onTap, {IconData? icono, bool elegido = false}) => InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: elegido
+            ? BoxDecoration(color: color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(999))
+            : null,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icono != null) ...[Icon(icono, size: 17, color: color), const SizedBox(width: 4)],
+            Text(texto, style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 13.5)),
+          ],
+        ),
+      ),
+    );
+
     return SizedBox(
-      height: 48,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-        children: [
-          ChoiceChip(
-            visualDensity: VisualDensity.compact,
-            labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-            label: Text(cargando ? 'Todos' : 'Todos (${p.filtradas.length})'),
-            selected: p.estado == null && !p.conIncidencias,
-            onSelected: cargando ? null : (_) => p.verTodos(),
-          ),
-          const SizedBox(width: 8),
-          ChoiceChip(
-            visualDensity: VisualDensity.compact,
-            labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-            avatar: Icon(Icons.warning_amber_rounded, size: 18, color: abiertas > 0 ? ambar : null),
-            label: Text('Incidencias abiertas${cargando ? '' : ' $abiertas'}'),
-            selected: p.conIncidencias,
-            selectedColor: ambar.withValues(alpha: 0.18),
-            onSelected: cargando ? null : (_) => p.alternarIncidencias(),
-          ),
-        ],
+      height: 44,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 10, 4),
+        child: Row(
+          children: [
+            Flexible(
+              child: Text(
+                cargando ? titulo : '$titulo (${p.filas.length})',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurface,
+                ),
+              ),
+            ),
+            if (filtrado && !cargando) enlace('Ver todos', azul, p.verTodos),
+            const Spacer(),
+            enlace(
+              cargando ? 'Incidencias' : 'Incidencias ($abiertas)',
+              ambar,
+              cargando ? null : p.alternarIncidencias,
+              icono: Icons.warning_amber_rounded,
+              elegido: p.conIncidencias,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -443,10 +478,11 @@ class EstadoDespachoBadge extends StatelessWidget {
   }
 }
 
-/// Un pedido de la lista (una fila de la tabla de la web): documento, cliente, fecha, ejecutivo (no para el chofer),
-/// modalidad y destino, bultos y responsable; "Por cobrar" al filtrar En camino o Entregados (y siempre para el
-/// chofer); el estado con ⚠ incidencias (abre sus incidencias) y "Devuelto". Abajo, los enlaces de la web: el
-/// documento de la venta (quien puede abrirlo) y la orden de despacho (D001). El ojito y el ⋮, como en la web.
+/// Un pedido de la lista, con el diseño del cliente (05/12): documento con la fecha y el ⋮; el cliente; el ejecutivo
+/// comercial (el vendedor) con el ícono de persona y su nombre e inicial del apellido (no para el chofer), y a la
+/// derecha la modalidad y el destino; bultos, responsable y "Por cobrar" (al filtrar En camino o Entregados, y siempre
+/// para el chofer). Abajo, la orden de despacho (D001), el estado (en "Todos"), ⚠ incidencias y "Devuelto", y el
+/// botón de lo que toca: Completar datos, Preparar, Continuar, Resolver o Ver detalle. Sin "Ver documento".
 class _DespachoCard extends StatelessWidget {
   final FilaDespacho fila;
   final ListaDespachos lista;
@@ -463,24 +499,17 @@ class _DespachoCard extends StatelessWidget {
 
   bool get _bloqueado => fila.estado == EstadoDespacho.porConfirmar && !lista.puedeAbrir;
 
-  /// Ojito de la web: por confirmar abre la Información de despacho (solo quien la llena); lo demás, los productos.
+  /// Ojito de la web: por confirmar abre la Información de despacho (solo quien la llena); en "Incidencia", sus
+  /// incidencias para resolverlas; lo demás, los productos.
   Future<void> _abrir(BuildContext context) async {
     final p = context.read<DespachosProvider>();
     final f = fila;
     if (_bloqueado) return _snack(context, 'Falta que el vendedor confirme el despacho');
+    if (f.estado == EstadoDespacho.incidencia) return _verIncidencias(context);
     final cambio = f.estado == EstadoDespacho.porConfirmar
         ? await showDespachoInfo(context, saleId: f.saleId, documento: f.documento)
         : await openDespachoPreparacion(context, saleId: f.saleId, documento: f.documento);
     if (cambio) await p.refresh();
-  }
-
-  /// El documento de la venta (nota de venta o factura/boleta), como en Documentos.
-  Future<void> _verDocumento(BuildContext context) async {
-    final navigator = Navigator.of(context);
-    final r = await context.read<ReportsProvider>().loadSale(fila.saleId);
-    if (!context.mounted) return;
-    if (r.isLeft) return _snack(context, r.left.message);
-    await navigator.push(MaterialPageRoute<void>(builder: (_) => ReceiptPage(document: r.right)));
   }
 
   Future<void> _verIncidencias(BuildContext context) async {
@@ -503,7 +532,7 @@ class _DespachoCard extends StatelessWidget {
         return abrirRutaDespacho(context, f.ruta!, waze: key == 'waze');
       case 'incidencia':
         await showRegistrarIncidencia(context, saleId: f.saleId, documento: f.documento);
-        // Como la web: se recarga siempre, por si se registró una (el contador de "Incidencias abiertas").
+        // Como la web: se recarga siempre, por si se registró una (el pedido pasa a "Incidencias").
         await p.refresh();
       case 'devolver':
         if (await showDevolverCorreccion(context, saleId: f.saleId, documento: f.documento)) await p.refresh();
@@ -560,9 +589,13 @@ class _DespachoCard extends StatelessWidget {
           children: [
             Icon(icon, size: 15, color: color),
             const SizedBox(width: 4),
-            Text(
-              texto,
-              style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w600),
+            Flexible(
+              child: Text(
+                texto,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w600),
+              ),
             ),
           ],
         ),
@@ -570,10 +603,28 @@ class _DespachoCard extends StatelessWidget {
     );
   }
 
+  /// El botón de la tarjeta (diseño del cliente: "Completar datos", "Preparar"): lo que abre el ojito de la web, con
+  /// el nombre de lo que toca hacer. Relleno si le toca a quien lo ve; si no, suave. Sin botón si aún no se puede abrir.
+  ({String texto, bool principal})? _boton() {
+    final f = fila;
+    if (_bloqueado) return null;
+    return switch (f.estado) {
+      EstadoDespacho.porConfirmar => (texto: 'Completar datos', principal: true),
+      EstadoDespacho.incidencia => lista.puedeResolver
+          ? (texto: 'Resolver', principal: true)
+          : (texto: 'Ver incidencias', principal: false),
+      EstadoDespacho.porPreparar when lista.puedePreparar => (texto: 'Preparar', principal: true),
+      EstadoDespacho.preparando when lista.puedePreparar => (texto: 'Continuar', principal: true),
+      _ => (texto: 'Ver detalle', principal: false),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final f = fila;
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tenue = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     // "Por cobrar", como la columna de la web: al filtrar En camino o Entregados, y siempre para el chofer.
     final conCobro =
         lista.esChofer || estadoFiltro == EstadoDespacho.enCamino || estadoFiltro == EstadoDespacho.entregado;
@@ -581,92 +632,206 @@ class _DespachoCard extends StatelessWidget {
     final cobro = !conCobro
         ? null
         : cobra
-        ? '${f.simbolo} ${NumberFormat('#,##0.00', 'en_US').format(f.importe)}'
+        ? 'Por cobrar ${f.simbolo} ${NumberFormat('#,##0.00', 'en_US').format(f.importe)}'
         : (f.modalidad != null ? 'No cobrar' : null);
     final menu = _menu();
+    final boton = _boton();
+    final ejecutivo = !lista.esChofer && f.ejecutivo != null ? nombreEInicial(f.ejecutivo!) : null;
+    final modalidad = [if (f.modalidad != null) f.modalidad!.lista, ?f.destino].join(' · ');
+    final detalle = [
+      if (f.bultos != null) '${f.bultos} bulto${f.bultos == 1 ? '' : 's'}',
+      if (f.responsable != null) 'Responsable: ${f.responsable}',
+    ].join(' · ');
 
-    final lineas = <String>[
-      ?f.cliente,
-      [
-        if (f.fecha != null) _fecha.format(f.fecha!),
-        if (!lista.esChofer && f.ejecutivo != null) f.ejecutivo!,
-      ].join(' · '),
-      [if (f.modalidad != null) f.modalidad!.lista, ?f.destino].join(' · '),
-      [
-        if (f.bultos != null) '${f.bultos} bulto${f.bultos == 1 ? '' : 's'}',
-        if (f.responsable != null) 'Responsable: ${f.responsable}',
-      ].join(' · '),
-    ].where((l) => l.isNotEmpty).toList();
-
-    return AppListCard(
-      title: f.documento,
-      lines: lineas,
-      trailingTitle: cobro,
-      trailingTitleColor: cobra ? const Color(0xFFB45309) : const Color(0xFF15803D),
-      trailingCaption: cobro != null && cobra ? 'Por cobrar' : null,
-      trailingCaptionColor: scheme.onSurfaceVariant,
-      onTap: () => _abrir(context),
-      actions: [
-        Tooltip(
-          message: _bloqueado
-              ? 'Falta que el vendedor confirme el despacho'
-              : f.estado == EstadoDespacho.porConfirmar
-              ? 'Información de despacho'
-              : 'Ver productos',
-          child: AppActionButton(type: AppActionType.view, onPressed: _bloqueado ? null : () => _abrir(context)),
+    return AppPressScale(
+      scale: 0.985,
+      child: Material(
+        color: scheme.surfaceContainerLowest,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: scheme.outlineVariant),
         ),
-        PopupMenuButton<String>(
-          tooltip: 'Más acciones',
-          enabled: menu.isNotEmpty,
-          icon: const Icon(Icons.more_vert),
-          itemBuilder: (_) => menu,
-          onSelected: (k) => _accion(context, k),
-        ),
-      ],
-      footer: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              EstadoDespachoBadge(estado: f.estado, avance: f.avance),
-              if (f.incidencias > 0)
-                Tooltip(
-                  message: '${f.incidencias} incidencia${f.incidencias == 1 ? '' : 's'} sin resolver',
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(999),
-                    onTap: () => _verIncidencias(context),
-                    child: AppStatusBadge(label: '⚠ ${f.incidencias}', tone: AppBadgeTone.warning),
-                  ),
-                ),
-              if (f.devuelto != null)
-                Tooltip(
-                  message: 'Devuelto por almacén para corrección: ${f.devuelto}',
-                  triggerMode: TooltipTriggerMode.tap,
-                  child: const Icon(Icons.undo, size: 16, color: Color(0xFFF97316)),
-                ),
-            ],
-          ),
-          if (lista.puedeAbrir || f.despacho != null)
-            Wrap(
-              spacing: 14,
+        child: InkWell(
+          onTap: () => _abrir(context),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 4, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (lista.puedeAbrir)
-                  _enlace(context, Icons.description_outlined, 'Ver documento', () => _verDocumento(context)),
-                if (f.despacho != null)
-                  _enlace(
-                    context,
-                    Icons.receipt_long_outlined,
-                    f.despacho!,
-                    () => showOrdenDespacho(context, saleId: f.saleId, despacho: f.despacho!),
+                // Documento, fecha y ⋮.
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        f.documento,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    if (f.fecha != null) Text(_fecha.format(f.fecha!), style: tenue),
+                    PopupMenuButton<String>(
+                      tooltip: 'Más acciones',
+                      enabled: menu.isNotEmpty,
+                      icon: const Icon(Icons.more_vert),
+                      itemBuilder: (_) => menu,
+                      onSelected: (k) => _accion(context, k),
+                    ),
+                  ],
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (f.cliente != null)
+                        Text(
+                          f.cliente!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                      // El ejecutivo comercial (el vendedor) con el ícono de persona; la modalidad a la derecha.
+                      if (ejecutivo != null || modalidad.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Row(
+                            children: [
+                              if (ejecutivo != null) ...[
+                                Icon(Icons.person_outline, size: 17, color: scheme.onSurfaceVariant),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(ejecutivo, maxLines: 1, overflow: TextOverflow.ellipsis, style: tenue),
+                                ),
+                              ] else
+                                const Spacer(),
+                              if (modalidad.isNotEmpty) ...[
+                                const SizedBox(width: 8),
+                                if (f.modalidad != null) ...[
+                                  Icon(f.modalidad!.icono, size: 17, color: scheme.onSurfaceVariant),
+                                  const SizedBox(width: 4),
+                                ],
+                                Flexible(
+                                  child: Text(modalidad, maxLines: 1, overflow: TextOverflow.ellipsis, style: tenue),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      if (detalle.isNotEmpty || cobro != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(detalle, maxLines: 1, overflow: TextOverflow.ellipsis, style: tenue),
+                              ),
+                              if (cobro != null)
+                                Text(
+                                  cobro,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: cobra ? const Color(0xFFB45309) : const Color(0xFF15803D),
+                                    fontFeatures: const [FontFeature.tabularFigures()],
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Divider(height: 1)),
+                      // La orden de despacho, el estado (en "Todos" o en Incidencias), ⚠ y "Devuelto"; el botón a la
+                      // derecha. En pantallas angostas o con letra grande, el botón baja a su propia fila.
+                      LayoutBuilder(
+                        builder: (context, c) {
+                          final insignias = Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                if (f.despacho != null)
+                                  _enlace(
+                                    context,
+                                    Icons.receipt_long_outlined,
+                                    f.despacho!,
+                                    () => showOrdenDespacho(context, saleId: f.saleId, despacho: f.despacho!),
+                                  ),
+                                if (estadoFiltro == null || f.avance != null)
+                                  EstadoDespachoBadge(estado: f.estado, avance: f.avance),
+                                if (f.incidencias > 0)
+                                  Tooltip(
+                                    message: '${f.incidencias} incidencia${f.incidencias == 1 ? '' : 's'} sin resolver',
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(999),
+                                      onTap: () => _verIncidencias(context),
+                                      child: AppStatusBadge(label: '⚠ ${f.incidencias}', tone: AppBadgeTone.warning),
+                                    ),
+                                  ),
+                                if (f.devuelto != null)
+                                  Tooltip(
+                                    message: 'Devuelto por almacén para corrección: ${f.devuelto}',
+                                    triggerMode: TooltipTriggerMode.tap,
+                                    child: const Icon(Icons.undo, size: 16, color: Color(0xFFF97316)),
+                                  ),
+                              ],
+                            );
+                          if (boton == null) return insignias;
+                          final btn = _BotonTarjeta(
+                            texto: boton.texto,
+                            principal: boton.principal,
+                            onPressed: () => _abrir(context),
+                          );
+                          if (c.maxWidth < MediaQuery.textScalerOf(context).scale(300)) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Align(alignment: Alignment.centerLeft, child: insignias),
+                                const SizedBox(height: 8),
+                                Align(alignment: Alignment.centerRight, child: btn),
+                              ],
+                            );
+                          }
+                          return Row(
+                            children: [Expanded(child: insignias), const SizedBox(width: 8), btn],
+                          );
+                        },
+                      ),
+                    ],
                   ),
+                ),
               ],
             ),
-        ],
+          ),
+        ),
       ),
     );
+  }
+}
+
+/// El botón de la tarjeta del pedido: relleno ("Completar datos", "Preparar") o suave ("Ver detalle"), con ›.
+class _BotonTarjeta extends StatelessWidget {
+  final String texto;
+  final bool principal;
+  final VoidCallback onPressed;
+  const _BotonTarjeta({required this.texto, required this.principal, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    final estilo = ButtonStyle(
+      visualDensity: VisualDensity.compact,
+      // El tema hace los botones de todo el ancho; este va al lado de la orden de despacho.
+      minimumSize: const WidgetStatePropertyAll(Size(0, 38)),
+      padding: const WidgetStatePropertyAll(EdgeInsets.fromLTRB(14, 0, 8, 0)),
+      shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+      textStyle: const WidgetStatePropertyAll(TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+    );
+    final hijo = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [Text(texto), const SizedBox(width: 2), const Icon(Icons.chevron_right, size: 18)],
+    );
+    return principal
+        ? FilledButton(style: estilo, onPressed: onPressed, child: hijo)
+        : FilledButton.tonal(style: estilo, onPressed: onPressed, child: hijo);
   }
 }
 
@@ -882,4 +1047,11 @@ class _FiltrosBody extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "GEORGE BECERRA" → "GEORGE B.": el nombre y la inicial del apellido (pedido del cliente, como el Responsable).
+String nombreEInicial(String nombre) {
+  final partes = nombre.trim().split(RegExp(r'\s+'));
+  if (partes.length < 2) return nombre.trim();
+  return '${partes.first} ${partes[1].characters.first}.';
 }

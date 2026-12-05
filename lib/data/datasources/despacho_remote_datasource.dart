@@ -18,7 +18,15 @@ abstract class DespachoRemoteDataSource {
 
   Future<void> registrarIncidencia(String token, {required int saleId, required String motivo, String? comentario});
 
-  Future<void> actualizarIncidencia(String token, {required int id, required String estado, String? solucion});
+  Future<void> resolverIncidencia(
+    String token, {
+    required int id,
+    required String solucionTipo,
+    required String observacion,
+    String? nuevoDocumento,
+    bool? verificado,
+    DateTime? fecha,
+  });
 
   Future<void> regresarListo(String token, {required int saleId, required String motivo});
 
@@ -90,14 +98,23 @@ class DespachoRemoteDataSourceImpl implements DespachoRemoteDataSource {
       });
 
   @override
-  Future<void> actualizarIncidencia(String token, {required int id, required String estado, String? solucion}) =>
-      sendApiRequest(
-        () => client.put(
-          _uri('$_base/incidencias/$id'),
-          headers: ApiConstants.authHeaders(token),
-          body: json.encode({'estado': estado, 'solucion': solucion?.trim().isEmpty ?? true ? null : solucion!.trim()}),
-        ),
-      );
+  Future<void> resolverIncidencia(
+    String token, {
+    required int id,
+    required String solucionTipo,
+    required String observacion,
+    String? nuevoDocumento,
+    bool? verificado,
+    DateTime? fecha,
+  }) =>
+      _post(token, '$_base/incidencias/$id/resolver', {
+        'solucion_tipo': solucionTipo,
+        'observacion': observacion.trim(),
+        if (nuevoDocumento != null && nuevoDocumento.trim().isNotEmpty) 'nuevo_documento': nuevoDocumento.trim(),
+        'verificado': ?verificado,
+        if (fecha != null)
+          'fecha': '${fecha.year}-${fecha.month.toString().padLeft(2, '0')}-${fecha.day.toString().padLeft(2, '0')}',
+      });
 
   @override
   Future<void> regresarListo(String token, {required int saleId, required String motivo}) =>

@@ -1,5 +1,6 @@
 import '../../domain/entities/despacho_entity.dart';
 import '../../domain/entities/despacho_reporte_entity.dart';
+import 'despacho_model.dart' show incidenciaDespachoFromJson;
 
 // JSON del Reporte de despachos (`ReporteDespachosController::resumen` y `productividad`,
 // `IncidenciasDespachoController::reporte`).
@@ -66,7 +67,7 @@ ResumenDespachos resumenDespachosFromJson(Map<String, dynamic> j) {
       retrasados: _int(t['retrasados']),
     ),
     estados: {
-      for (final e in EstadoDespacho.values)
+      for (final e in EstadoDespacho.tarjetas)
         if (e != EstadoDespacho.porConfirmar) e: _int(estados[e.key]),
     },
     modalidades: {for (final m in ModalidadDespacho.values) m: _int(modalidades[m.key])},
@@ -145,23 +146,8 @@ ProductividadDespachos productividadDespachosFromJson(Map<String, dynamic> j) {
   );
 }
 
-/// Una fila de incidencia (`IncidenciasDespachoController::fila`).
-IncidenciaDespacho incidenciaReporteFromJson(Map<String, dynamic> i) => IncidenciaDespacho(
-  id: _int(i['id']),
-  codigo: _text(i['codigo']) ?? '',
-  saleId: _int(i['sale_id']),
-  documento: _text(i['documento']) ?? '—',
-  motivo: _text(i['motivo']) ?? '',
-  motivoTexto: _text(i['motivo_texto']) ?? _text(i['motivo']) ?? '—',
-  etapa: EstadoDespacho.fromKey(_text(i['etapa'])),
-  comentario: _text(i['comentario']),
-  estado: EstadoIncidencia.fromKey(_text(i['estado'])),
-  solucion: _text(i['solucion']),
-  registradoPor: _text(i['registrado_por']) ?? '—',
-  resueltoPor: _text(i['resuelto_por']),
-  fecha: _date(i['fecha']),
-  minutos: _int(i['minutos']),
-);
+/// Una fila de incidencia (`IncidenciasDespachoController::fila`): la misma de la lista de despachos.
+IncidenciaDespacho incidenciaReporteFromJson(Map<String, dynamic> i) => incidenciaDespachoFromJson(i);
 
 IncidenciasReporte incidenciasReporteFromJson(Map<String, dynamic> j) {
   final t = _map(j['totales']);

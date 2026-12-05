@@ -85,7 +85,7 @@ class DespachoModalidadChip extends StatelessWidget {
 }
 
 /// Aviso de preparación detenida (pedido del cliente, video del 04/12): con incidencias sin resolver el pedido no
-/// sigue; se resuelven desde "Incidencias abiertas" de la lista.
+/// sigue; se resuelven desde "Incidencias" de la lista.
 class DespachoAvisoDetenido extends StatelessWidget {
   final int abiertas;
   const DespachoAvisoDetenido({super.key, required this.abiertas});
@@ -121,7 +121,7 @@ class DespachoAvisoDetenido extends StatelessWidget {
                   TextSpan(
                     text:
                         '$abiertas incidencia${una ? '' : 's'} abierta${una ? '' : 's'}. Sigue cuando se '
-                        'resuelva${una ? '' : 'n'} desde «Incidencias abiertas».',
+                        'resuelva${una ? '' : 'n'} desde «Incidencias».',
                   ),
                 ],
               ),
@@ -399,11 +399,13 @@ class DespachoHistorialView extends StatelessWidget {
 }
 
 /// La firma de quien recibió (data URL PNG del servidor), sobre fondo claro para que se vea también en modo oscuro.
+/// Sin firma el recuadro queda igual, con "Sin firma" (video "fecha de entrega": que se vea dónde queda la firma).
 class DespachoFirmaGuardada extends StatelessWidget {
-  final String dataUrl;
+  final String? dataUrl;
   const DespachoFirmaGuardada({super.key, required this.dataUrl});
 
-  static Uint8List? _bytesDe(String dataUrl) {
+  static Uint8List? _bytesDe(String? dataUrl) {
+    if (dataUrl == null) return null;
     final coma = dataUrl.indexOf(',');
     if (coma < 0) return null;
     try {
@@ -416,21 +418,26 @@ class DespachoFirmaGuardada extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bytes = _bytesDe(dataUrl);
-    if (bytes == null || bytes.isEmpty) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
     return Container(
+      width: double.infinity,
       height: 96,
       padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
         color: const Color(0xFFF8FAFC),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+        border: Border.all(color: scheme.outlineVariant),
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Image.memory(
-        bytes,
-        fit: BoxFit.contain,
-        semanticLabel: 'Firma de quien recibió',
-        errorBuilder: (_, _, _) => const Center(child: Text('No se pudo mostrar la firma')),
-      ),
+      child: bytes == null || bytes.isEmpty
+          ? const Center(
+              child: Text('Sin firma', style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8))),
+            )
+          : Image.memory(
+              bytes,
+              fit: BoxFit.contain,
+              semanticLabel: 'Firma de quien recibió',
+              errorBuilder: (_, _, _) => const Center(child: Text('No se pudo mostrar la firma')),
+            ),
     );
   }
 }

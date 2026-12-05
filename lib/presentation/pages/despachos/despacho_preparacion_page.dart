@@ -62,9 +62,6 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
   /// En el paso 2, volver a ver la lista de productos del paso 1 (pedido del cliente: ver los códigos y las series).
   bool _verPaso1 = false;
 
-  /// Tras registrar una incidencia se vuelve a pedir el embalaje (por si quedó detenido).
-  int _recargas = 0;
-
   /// Refresca los minutos de preparación.
   Timer? _reloj;
 
@@ -176,8 +173,8 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
     }
   }
 
-  /// "Registrar incidencia" sin cerrar la pantalla (pedido del cliente): al volver se recarga, porque una incidencia
-  /// abierta detiene la preparación y el embalaje.
+  /// "Registrar incidencia" desde la preparación (pedido del cliente): al registrarla el pedido sale de la preparación
+  /// y pasa a "Incidencias" (video "resolver incidencias"), así que la pantalla se cierra y la lista se recarga.
   Future<void> _incidencia() async {
     final d = _data;
     final ok = await showRegistrarIncidencia(
@@ -187,8 +184,7 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
     );
     if (!ok || !mounted) return;
     widget.onCambio();
-    setState(() => _recargas++);
-    await _cargar();
+    Navigator.of(context).pop();
   }
 
   @override
@@ -235,7 +231,6 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
       cuerpo = DespachoEmbalajeView(
         key: const ValueKey('embalaje'),
         saleId: widget.saleId,
-        recargas: _recargas,
         onCambio: () {
           widget.onCambio();
           // Refresca también el estado del encabezado.

@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 import '../../core/errors/failures.dart';
 import '../../core/utils/either.dart';
 import '../entities/despacho_entity.dart';
@@ -13,7 +14,16 @@ abstract class DespachoRepository {
 
   Future<Either<Failure, void>> registrarIncidencia({required int saleId, required String motivo, String? comentario});
 
-  Future<Either<Failure, void>> actualizarIncidencia({required int id, required String estado, String? solucion});
+  /// "Resolver incidencia": la solución del motivo, su observación y lo que pide (nuevo documento, verificación o la
+  /// nueva fecha). El pedido sigue en su etapa, regresa a Listo, vuelve al vendedor o se cierra.
+  Future<Either<Failure, void>> resolverIncidencia({
+    required int id,
+    required String solucionTipo,
+    required String observacion,
+    String? nuevoDocumento,
+    bool? verificado,
+    DateTime? fecha,
+  });
 
   Future<Either<Failure, void>> regresarListo({required int saleId, required String motivo});
 

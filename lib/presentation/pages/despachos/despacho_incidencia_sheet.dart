@@ -6,6 +6,7 @@ import '../../../domain/entities/despacho_entity.dart';
 import '../../../domain/repositories/despacho_repository.dart';
 import '../../components/components.dart';
 import '../../utils/success_snack.dart';
+import 'despacho_info_sheet.dart' show showDespachoInfo;
 
 /// Píldora del estado de una incidencia con su color (Pendiente, En revisión, Resuelta).
 class EstadoIncidenciaBadge extends StatelessWidget {
@@ -71,8 +72,9 @@ final _fechaCorta = DateFormat('dd/MM h:mm a', 'es');
 String _fecha(DateTime? d) => d == null ? '' : _fechaCorta.format(d);
 
 /// Registrar una incidencia del pedido (pedido del cliente): desde el ⋮ de la lista y desde la preparación, sin
-/// cerrarla. Mientras se prepara (o ya está listo) salen los motivos de almacén; en camino, los del reparto. Arriba se
-/// ven las que ya tiene el pedido. Devuelve `true` si se registró.
+/// cerrarla. Mientras se prepara (o ya está listo) salen los motivos de almacén; en camino, los del reparto. Al
+/// registrarla el pedido pasa a "Incidencias" y ahí no se registran otras hasta resolverla (por eso ya no se listan las
+/// del pedido, video "resolver incidencias"). Devuelve `true` si se registró.
 Future<bool> showRegistrarIncidencia(BuildContext context, {required int saleId, required String documento}) async {
   final repo = context.read<DespachoRepository>();
   final motivo = ValueNotifier<String?>(null);
@@ -113,10 +115,6 @@ Future<bool> showRegistrarIncidencia(BuildContext context, {required int saleId,
           builder: (context, elegido, _) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (info.incidencias.isNotEmpty) ...[
-                _IncidenciasResumen(incidencias: info.incidencias),
-                const SizedBox(height: 16),
-              ],
               if (info.motivos.isEmpty)
                 Text(
                   'En este estado el pedido no admite incidencias.',
@@ -161,46 +159,15 @@ Future<bool> showRegistrarIncidencia(BuildContext context, {required int saleId,
   error.dispose();
   listo.dispose();
   comentario.dispose();
-  if (result == true && context.mounted) showSuccessSnack(context, 'Incidencia registrada');
+  if (result == true && context.mounted) {
+    showSuccessSnack(context, 'Incidencia registrada: el pedido pasó a Incidencias');
+  }
   return result == true;
 }
 
-/// Las incidencias que ya tiene el pedido, en pequeño, sobre el formulario.
-class _IncidenciasResumen extends StatelessWidget {
-  final List<IncidenciaDespacho> incidencias;
-  const _IncidenciasResumen({required this.incidencias});
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: scheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(12)),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('Incidencias del pedido', style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
-          const SizedBox(height: 6),
-          for (final i in incidencias)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Row(
-                children: [
-                  Expanded(child: Text('${i.motivoTexto} · ${_fecha(i.fecha)}', style: const TextStyle(fontSize: 13))),
-                  const SizedBox(width: 8),
-                  EstadoIncidenciaBadge(estado: i.estado),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Las incidencias de un pedido, para darles solución desde la lista (pedido del cliente: "Incidencias abiertas"
-/// junto a "Todos"). Arriba las abiertas; al tocar una se abre su detalle, donde se pasa a "En revisión" o "Resuelta"
-/// con la solución. Quien no resuelve incidencias solo las mira. Devuelve `true` si cambió alguna.
+/// Las incidencias de un pedido, para darles solución desde la lista (pedido del cliente: el chip "Incidencias" junto
+/// a "Todos"). Arriba las abiertas; al tocar una se abre "Resolver incidencia" (video "resolver incidencias" del
+/// 05/12). Quien no resuelve incidencias solo las mira. Devuelve `true` si cambió alguna.
 Future<bool> showIncidenciasPedido(
   BuildContext context, {
   required int saleId,
@@ -269,7 +236,7 @@ class _IncidenciasPedidoBodyState extends State<_IncidenciasPedidoBody> {
   }
 
   Future<void> _abrir(IncidenciaDespacho i) async {
-    final cambio = await showDetalleIncidencia(context, incidencia: i, soloVer: !widget.puedeResolver);
+    final cambio = await showResolverIncidencia(context, incidencia: i, puedeResolver: widget.puedeResolver);
     if (cambio) {
       widget.cambio.value = true;
       await _cargar();
@@ -288,6 +255,7 @@ class _IncidenciasPedidoBodyState extends State<_IncidenciasPedidoBody> {
       return const AppEmptyState(icon: Icons.inbox_outlined, title: 'El pedido no tiene incidencias.');
     }
     final abiertas = lista.where((i) => i.estado != EstadoIncidencia.resuelta).length;
+    final porResolver = widget.puedeResolver && lista.any((i) => i.resolvible);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -295,7 +263,7 @@ class _IncidenciasPedidoBodyState extends State<_IncidenciasPedidoBody> {
           abiertas == 0
               ? 'Sin incidencias abiertas'
               : '$abiertas abierta${abiertas == 1 ? '' : 's'}'
-                    '${widget.puedeResolver ? ' · toca una para darle solución' : ''}',
+                    '${porResolver ? ' · toca una para darle solución' : ''}',
           style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
         ),
         const SizedBox(height: 8),
@@ -372,108 +340,391 @@ class _IncidenciasPedidoBodyState extends State<_IncidenciasPedidoBody> {
   }
 }
 
-/// Detalle de una incidencia: sus datos y, para quien resuelve, el estado (Pendiente / En revisión / Resuelta) y la
-/// solución (obligatoria al resolverla). Devuelve `true` si se guardó un cambio.
-Future<bool> showDetalleIncidencia(
+/// Ayuda bajo cada solución que lo necesita: qué pasa con el pedido.
+const _ayudas = {
+  'documento_reemplazado': 'El despacho original no continuará. Se conservará su historial.',
+  'informacion_actualizada': 'Corrige la información de despacho y marca la verificación.',
+};
+
+/// La verificación que pide cada solución (la del documento reemplazado va con el nuevo documento).
+const _verificaciones = {
+  'documento_reemplazado': 'Anulación del documento original y reemplazo verificados',
+  'informacion_actualizada': 'Información de despacho actualizada y validada',
+  'persona_autorizada': 'Autorización del cliente verificada',
+};
+
+/// Lo que se va llenando en "Resolver incidencia".
+class _Resolucion extends ChangeNotifier {
+  SolucionIncidencia? elegida;
+  bool verificado = false;
+  DateTime? fecha;
+  final observacion = TextEditingController();
+  final nuevoDocumento = TextEditingController();
+  final listo = ValueNotifier<bool>(false);
+
+  void elegir(SolucionIncidencia? s) {
+    elegida = s;
+    verificado = false;
+    fecha = null;
+    listo.value = s != null;
+    notifyListeners();
+  }
+
+  void cambiar(VoidCallback f) {
+    f();
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    observacion.dispose();
+    nuevoDocumento.dispose();
+    listo.dispose();
+    super.dispose();
+  }
+}
+
+/// Una incidencia en ventana flotante (pedido del cliente, video "resolver incidencias" del 05/12;
+/// `modal-resolver-incidencia.tsx` de la web). Si está abierta y el usuario resuelve incidencias: "Resolver
+/// incidencia", con las soluciones de su motivo, la observación y la acción que resulta (sigue en su etapa, regresa a
+/// Listo con la nueva fecha, vuelve al vendedor o se cierra el despacho). Si no, su detalle: quién la registró, en qué
+/// etapa y cómo se resolvió. Devuelve `true` si se resolvió.
+Future<bool> showResolverIncidencia(
   BuildContext context, {
   required IncidenciaDespacho incidencia,
-  bool soloVer = false,
+  required bool puedeResolver,
 }) async {
   final repo = context.read<DespachoRepository>();
-  final estado = ValueNotifier<EstadoIncidencia>(incidencia.estado);
-  final solucion = TextEditingController(text: incidencia.solucion ?? '');
+  final resolver = puedeResolver && incidencia.resolvible;
+  final r = _Resolucion();
   final error = ValueNotifier<String?>(null);
   final formKey = GlobalKey<FormState>();
-
-  Widget dato(String et, Widget valor) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(et, style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant)),
-      const SizedBox(height: 2),
-      valor,
-    ],
-  );
+  String? mensaje;
 
   final result = await showAppModal(
     context,
-    title: 'Incidencia ${incidencia.codigo}',
-    subtitle: incidencia.motivoTexto,
+    title: resolver ? 'Resolver incidencia' : 'Incidencia',
+    subtitle: '${incidencia.codigo} · ${incidencia.motivoTexto}',
     icon: Icons.warning_amber_rounded,
-    primaryLabel: soloVer ? null : 'Guardar',
-    secondaryLabel: soloVer ? 'Cerrar' : 'Cancelar',
-    formKey: soloVer ? null : formKey,
+    tone: AppModalTone.warning,
+    primaryLabel: resolver ? 'Resolver incidencia' : null,
+    secondaryLabel: resolver ? 'Cancelar' : 'Cerrar',
+    primaryEnabled: resolver ? r.listo : null,
+    formKey: resolver ? formKey : null,
     error: error,
-    onPrimary: () async {
-      error.value = null;
-      final r = await repo.actualizarIncidencia(id: incidencia.id, estado: estado.value.key, solucion: solucion.text);
-      if (r.isLeft) {
-        error.value = r.left.message;
-        throw Exception(r.left.message);
-      }
-    },
-    child: ValueListenableBuilder<EstadoIncidencia>(
-      valueListenable: estado,
-      builder: (context, actual, _) => Column(
+    fixedHeight: true,
+    onPrimary: !resolver
+        ? null
+        : () async {
+            error.value = null;
+            final s = r.elegida!;
+            if (_verificaciones.containsKey(s.value) && !r.verificado) {
+              error.value = 'Marca la verificación';
+              throw StateError('Falta la verificación');
+            }
+            if (s.requiere == RequisitoSolucion.fecha && r.fecha == null) {
+              error.value = 'Elige la nueva fecha de entrega';
+              throw StateError('Falta la fecha');
+            }
+            final res = await repo.resolverIncidencia(
+              id: incidencia.id,
+              solucionTipo: s.value,
+              observacion: r.observacion.text,
+              nuevoDocumento: s.requiere == RequisitoSolucion.documento ? r.nuevoDocumento.text : null,
+              verificado: _verificaciones.containsKey(s.value) ? r.verificado : null,
+              fecha: s.requiere == RequisitoSolucion.fecha ? r.fecha : null,
+            );
+            if (res.isLeft) {
+              error.value = res.left.message;
+              throw Exception(res.left.message);
+            }
+            mensaje = 'Incidencia resuelta: ${s.accionTexto}';
+          },
+    child: AppDisposer(
+      onDispose: [r.dispose, error.dispose],
+      child: _ResolverIncidenciaBody(incidencia: incidencia, resolver: resolver, r: r),
+    ),
+  );
+  if (result == true && context.mounted) showSuccessSnack(context, mensaje ?? 'Incidencia resuelta');
+  return result == true;
+}
+
+class _ResolverIncidenciaBody extends StatelessWidget {
+  final IncidenciaDespacho incidencia;
+  final bool resolver;
+  final _Resolucion r;
+
+  const _ResolverIncidenciaBody({required this.incidencia, required this.resolver, required this.r});
+
+  static final _dia = DateFormat('dd/MM/yyyy');
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final i = incidencia;
+    final fuerte = const TextStyle(fontWeight: FontWeight.w600);
+
+    Widget dato(String et, Widget valor) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(et, style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
+        const SizedBox(height: 2),
+        valor,
+      ],
+    );
+
+    Widget fila(Widget a, Widget b) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: a),
+        const SizedBox(width: 16),
+        Expanded(child: b),
+      ],
+    );
+
+    return ListenableBuilder(
+      listenable: r,
+      builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: 24,
-            runSpacing: 12,
-            children: [
-              dato('Pedido', Text(incidencia.documento, style: const TextStyle(fontWeight: FontWeight.w600))),
-              dato('Motivo', Text(incidencia.motivoTexto, style: const TextStyle(fontWeight: FontWeight.w600))),
-              dato(
-                'Registrado por',
-                Text(incidencia.registradoPor, style: const TextStyle(fontWeight: FontWeight.w600)),
+          fila(
+            dato('Documento', Text(i.documento, style: fuerte.copyWith(color: scheme.primary))),
+            dato('Despacho', Text(i.despacho ?? '—', style: fuerte.copyWith(color: scheme.primary))),
+          ),
+          const SizedBox(height: 12),
+          fila(
+            dato('Motivo de incidencia', Text(i.motivoTexto, style: fuerte)),
+            dato(
+              'Estado de la incidencia',
+              Align(
+                alignment: Alignment.centerLeft,
+                child: EstadoIncidenciaBadge(estado: i.estado),
               ),
-              dato('Etapa', Text(incidencia.etapa.etiqueta, style: const TextStyle(fontWeight: FontWeight.w600))),
-              dato('Estado', EstadoIncidenciaBadge(estado: incidencia.estado)),
-              dato(
-                incidencia.estado == EstadoIncidencia.resuelta ? 'Tiempo hasta resolver' : 'Tiempo transcurrido',
-                Text(tiempoDespacho(incidencia.minutos), style: const TextStyle(fontWeight: FontWeight.w600)),
+            ),
+          ),
+          const SizedBox(height: 12),
+          fila(
+            // Dónde estaba el pedido al registrarla (a donde vuelve si continúa).
+            dato(
+              resolver ? 'Estado del despacho' : 'Etapa',
+              Text(i.etapa.etiqueta, style: fuerte.copyWith(color: i.etapa.color)),
+            ),
+            dato('Responsable de resolución', Text(i.responsable ?? '—', style: fuerte)),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: scheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(10)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (i.comentario != null) ...[Text(i.comentario!), const SizedBox(height: 4)],
+                Text(
+                  'Registrada por ${i.registradoPor} · ${_fecha(i.fecha)} · '
+                  '${i.estado == EstadoIncidencia.resuelta ? 'resuelta en' : 'hace'} ${tiempoDespacho(i.minutos)}',
+                  style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (resolver) ..._formulario(context) else ..._resultado(context, dato, fila),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _formulario(BuildContext context) {
+    final s = r.elegida;
+    return [
+      const AppSectionTitle('Solución aplicada'),
+      RadioGroup<String>(
+        groupValue: s?.value,
+        onChanged: (v) => r.elegir(incidencia.soluciones.where((x) => x.value == v).firstOrNull),
+        child: Column(
+          children: [
+            for (final o in incidencia.soluciones)
+              RadioListTile<String>(value: o.value, title: Text(o.label), contentPadding: EdgeInsets.zero, dense: true),
+          ],
+        ),
+      ),
+      if (s?.requiere == RequisitoSolucion.documento) ...[
+        const SizedBox(height: 8),
+        DespachoCampoTexto(
+          controller: r.nuevoDocumento,
+          label: 'Nuevo documento de venta',
+          hint: 'Ej. V001-7001',
+          maxLength: 30,
+          validator: (v) => (v ?? '').trim().isEmpty ? 'Escribe el nuevo documento' : null,
+        ),
+      ],
+      if (s?.requiere == RequisitoSolucion.fecha) ...[
+        const SizedBox(height: 8),
+        AppPickerField(
+          label: 'Nueva fecha de entrega',
+          icon: Icons.event_outlined,
+          value: r.fecha == null ? 'Elegir fecha' : _dia.format(r.fecha!),
+          onTap: () => _elegirFecha(context),
+        ),
+      ],
+      if (s != null && _verificaciones.containsKey(s.value))
+        CheckboxListTile(
+          value: r.verificado,
+          onChanged: (v) => r.cambiar(() => r.verificado = v ?? false),
+          title: Text(_verificaciones[s.value]!),
+          controlAffinity: ListTileControlAffinity.leading,
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+        ),
+      if (s?.value == 'informacion_actualizada')
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => showDespachoInfo(
+              context,
+              saleId: incidencia.saleId,
+              documento: incidencia.documento,
+              enIncidencia: true,
+            ),
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: const Text('Editar información de despacho'),
+          ),
+        ),
+      if (s != null && _ayudas.containsKey(s.value)) ...[
+        const SizedBox(height: 4),
+        Text(_ayudas[s.value]!, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+      ],
+      const SizedBox(height: 12),
+      DespachoCampoTexto(
+        controller: r.observacion,
+        label: 'Observaciones',
+        hint: 'Describir la solución aplicada...',
+        maxLines: 3,
+        maxLength: 300,
+        validator: (v) => (v ?? '').trim().isEmpty ? 'Describe la solución aplicada' : null,
+      ),
+      if (s != null) ...[
+        const SizedBox(height: 8),
+        _AccionResultante(accion: s.accion, texto: s.accionTexto, ayuda: s.accionAyuda),
+      ],
+    ];
+  }
+
+  List<Widget> _resultado(
+    BuildContext context,
+    Widget Function(String, Widget) dato,
+    Widget Function(Widget, Widget) fila,
+  ) {
+    final i = incidencia;
+    final scheme = Theme.of(context).colorScheme;
+    final fuerte = const TextStyle(fontWeight: FontWeight.w600);
+    final pequeno = TextStyle(fontSize: 12, color: scheme.onSurfaceVariant);
+    final alVendedor = i.accion == AccionIncidencia.porConfirmar && i.estado != EstadoIncidencia.resuelta;
+    return [
+      if (i.estado == EstadoIncidencia.resuelta || i.solucionTipo != null) ...[
+        fila(
+          dato('Solución aplicada', Text(i.solucionTexto ?? '—', style: fuerte)),
+          dato('Resuelta por', Text(i.resueltoPor ?? '—', style: fuerte)),
+        ),
+        if (i.nuevoDocumento != null || i.fechaReprogramada != null) ...[
+          const SizedBox(height: 12),
+          fila(
+            i.nuevoDocumento != null
+                ? dato('Nuevo documento de venta', Text(i.nuevoDocumento!, style: fuerte))
+                : const SizedBox.shrink(),
+            i.fechaReprogramada != null
+                ? dato('Nueva fecha de entrega', Text(_dia.format(i.fechaReprogramada!), style: fuerte))
+                : const SizedBox.shrink(),
+          ),
+        ],
+        if (i.solucion != null) ...[const SizedBox(height: 12), dato('Observaciones', Text(i.solucion!))],
+        if (i.accion != null && i.accionTexto != null) ...[
+          const SizedBox(height: 12),
+          _AccionResultante(accion: i.accion!, texto: i.accionTexto!),
+        ],
+        if (alVendedor) ...[
+          const SizedBox(height: 8),
+          Text('Se resuelve cuando el vendedor confirma de nuevo la información de despacho.', style: pequeno),
+        ],
+      ] else
+        Text(
+          i.despachoEstado == EstadoDespacho.porConfirmar
+              ? 'Se resuelve cuando el vendedor confirma de nuevo la información de despacho.'
+              : 'Pendiente de solución por el jefe de almacén.',
+          style: pequeno,
+        ),
+      if (i.despachoEstado != null && i.despachoEstado != EstadoDespacho.incidencia) ...[
+        const SizedBox(height: 12),
+        Text.rich(
+          TextSpan(
+            text: 'El pedido ahora está ',
+            children: [
+              TextSpan(
+                text: i.despachoEstado!.etiqueta,
+                style: TextStyle(color: i.despachoEstado!.color, fontWeight: FontWeight.w600),
               ),
             ],
           ),
-          if (incidencia.comentario != null) ...[
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(incidencia.comentario!),
+          style: pequeno,
+        ),
+      ],
+    ];
+  }
+
+  Future<void> _elegirFecha(BuildContext context) async {
+    final hoy = DateUtils.dateOnly(DateTime.now());
+    final d = await showDatePicker(
+      context: context,
+      initialDate: r.fecha ?? hoy,
+      firstDate: hoy,
+      lastDate: hoy.add(const Duration(days: 365)),
+      helpText: 'Nueva fecha de entrega',
+    );
+    if (d != null) r.cambiar(() => r.fecha = d);
+  }
+}
+
+/// "Acción resultante": lo que pasa con el pedido con la solución elegida.
+class _AccionResultante extends StatelessWidget {
+  final AccionIncidencia accion;
+  final String texto;
+
+  /// La línea de abajo ("Se habilitará el proceso si no existen otros bloqueos pendientes.").
+  final String? ayuda;
+  const _AccionResultante({required this.accion, required this.texto, this.ayuda});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (icono, color) = switch (accion) {
+      AccionIncidencia.continuar => (Icons.play_circle_outline, const Color(0xFF0284C7)),
+      AccionIncidencia.listo => (Icons.undo, const Color(0xFF0284C7)),
+      AccionIncidencia.porConfirmar => (Icons.undo, const Color(0xFFEA580C)),
+      AccionIncidencia.anulado => (Icons.block, const Color(0xFFE11D48)),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHigh,
+        border: Border.all(color: scheme.outlineVariant),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          Icon(icono, color: color),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Acción resultante', style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant)),
+                Text(texto, style: const TextStyle(fontWeight: FontWeight.w600)),
+                if (ayuda != null) Text(ayuda!, style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+              ],
             ),
-          ],
-          const SizedBox(height: 20),
-          const AppSectionTitle('Estado'),
-          SegmentedButton<EstadoIncidencia>(
-            segments: [for (final e in EstadoIncidencia.values) ButtonSegment(value: e, label: Text(e.titulo))],
-            selected: {actual},
-            showSelectedIcon: false,
-            onSelectionChanged: soloVer ? null : (s) => estado.value = s.first,
-          ),
-          const SizedBox(height: 16),
-          DespachoCampoTexto(
-            controller: solucion,
-            enabled: !soloVer,
-            label: 'Solución${incidencia.resueltoPor != null ? ' (resuelta por ${incidencia.resueltoPor})' : ''}',
-            hint: 'Pendiente de registrar la solución.',
-            maxLines: 3,
-            maxLength: 300,
-            validator: (v) =>
-                actual == EstadoIncidencia.resuelta && (v ?? '').trim().isEmpty ? 'Escribe la solución' : null,
           ),
         ],
       ),
-    ),
-  );
-  final resuelta = estado.value == EstadoIncidencia.resuelta;
-  estado.dispose();
-  solucion.dispose();
-  error.dispose();
-  if (result == true && context.mounted) {
-    showSuccessSnack(context, resuelta ? 'Incidencia resuelta' : 'Incidencia actualizada');
+    );
   }
-  return result == true;
 }

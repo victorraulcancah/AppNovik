@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:http/http.dart' as http;
 
 import '../../core/constants/api_constants.dart';
@@ -23,14 +21,6 @@ abstract class DespachoReporteRemoteDataSource {
     required PeriodoMeses periodo,
     EstadoIncidencia? estado,
     String? motivo,
-  });
-
-  /// Pasa la incidencia a [estado] con su [solucion]; devuelve el mensaje del servidor.
-  Future<String> actualizarIncidencia(
-    String token, {
-    required int id,
-    required EstadoIncidencia estado,
-    String? solucion,
   });
 }
 
@@ -87,22 +77,4 @@ class DespachoReporteRemoteDataSourceImpl implements DespachoReporteRemoteDataSo
       token,
     ),
   );
-
-  @override
-  Future<String> actualizarIncidencia(
-    String token, {
-    required int id,
-    required EstadoIncidencia estado,
-    String? solucion,
-  }) async {
-    final body = await sendApiRequest(
-      () => client.put(
-        _uri('/incidencias/$id', const {}),
-        headers: ApiConstants.authHeaders(token),
-        body: json.encode({'estado': estado.key, 'solucion': solucion}),
-      ),
-    );
-    final message = body is Map ? body['message'] : null;
-    return message is String ? message : 'Incidencia actualizada';
-  }
 }

@@ -21,11 +21,4 @@ abstract class DespachoReporteRepository {
     EstadoIncidencia? estado,
     String? motivo,
   });
-
-  /// Pasa la incidencia a "En revisión" o "Resuelta" (con su solución, obligatoria al resolver).
-  Future<Either<Failure, String>> actualizarIncidencia({
-    required int id,
-    required EstadoIncidencia estado,
-    String? solucion,
-  });
 }

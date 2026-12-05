@@ -68,6 +68,7 @@ FilaDespacho filaDespachoFromJson(Map<String, dynamic> j) {
         : AvancePreparacion(verificadas: _int(avance['verificadas']) ?? 0, unidades: _int(avance['unidades']) ?? 0),
     devuelto: _text(j['devuelto']),
     incidencias: _int(j['incidencias']) ?? 0,
+    etapa: _text(j['etapa']) == null ? null : EstadoDespacho.fromKey(_text(j['etapa'])),
   );
 }
 
@@ -104,6 +105,28 @@ IncidenciaDespacho incidenciaDespachoFromJson(Map<String, dynamic> j) => Inciden
       resueltoPor: _text(j['resuelto_por']),
       fecha: _date(j['fecha']),
       minutos: _int(j['minutos']) ?? 0,
+      despacho: _text(j['despacho']),
+      despachoEstado: _text(j['despacho_estado']) == null ? null : EstadoDespacho.fromKey(_text(j['despacho_estado'])),
+      responsable: _text(j['responsable']),
+      soluciones: [
+        if (j['soluciones'] is List)
+          for (final s in j['soluciones'] as List)
+            if (s is Map && _text(s['value']) != null)
+              SolucionIncidencia(
+                value: _text(s['value'])!,
+                label: _text(s['label']) ?? _text(s['value'])!,
+                accion: AccionIncidencia.fromKey(_text(s['accion'])) ?? AccionIncidencia.continuar,
+                accionTexto: _text(s['accion_texto']) ?? '',
+                accionAyuda: _text(s['accion_ayuda']),
+                requiere: RequisitoSolucion.fromKey(_text(s['requiere'])),
+              ),
+      ],
+      solucionTipo: _text(j['solucion_tipo']),
+      solucionTexto: _text(j['solucion_texto']),
+      accion: AccionIncidencia.fromKey(_text(j['accion'])),
+      accionTexto: _text(j['accion_texto']),
+      nuevoDocumento: _text(j['nuevo_documento']),
+      fechaReprogramada: _date(j['fecha_reprogramada']),
     );
 
 /// `GET /gestion-despachos/{saleId}/incidencias`: `{estado, motivos: [{value, label}], incidencias: [...]}`.

@@ -34,11 +34,4 @@ class DespachoReporteRepositoryImpl with TokenGuard implements DespachoReporteRe
     EstadoIncidencia? estado,
     String? motivo,
   }) => withToken((token) => remoteDataSource.getIncidencias(token, periodo: periodo, estado: estado, motivo: motivo));
-
-  @override
-  Future<Either<Failure, String>> actualizarIncidencia({
-    required int id,
-    required EstadoIncidencia estado,
-    String? solucion,
-  }) => withToken((token) => remoteDataSource.actualizarIncidencia(token, id: id, estado: estado, solucion: solucion));
 }

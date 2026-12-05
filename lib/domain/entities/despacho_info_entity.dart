@@ -189,7 +189,7 @@ class DevolucionDespacho {
   const DevolucionDespacho({required this.comentario, required this.por, required this.fecha});
 }
 
-/// Medio de cobro asignado al ejecutivo del pedido (se asignan en Usuarios).
+/// Medio de cobro: los activos de la empresa, sin Crédito, Contraentrega ni Transferencia bancaria.
 class MedioCobro {
   final int id;
   final String nombre;
@@ -257,6 +257,9 @@ class InformacionDespacho {
 
   /// El vendedor puede cambiar el despacho mientras almacén no lo haya empezado a preparar.
   final bool editable;
+
+  /// El jefe la corrige con el pedido en "Incidencia" (Cambiar información de despacho): se guarda sin moverlo.
+  final bool enIncidencia;
   final List<MedioCobro> mediosCobro;
   final List<AlmacenRetiro> almacenes;
   final List<AgenciaDespacho> agencias;
@@ -269,6 +272,7 @@ class InformacionDespacho {
     required this.estado,
     required this.devolucion,
     required this.editable,
+    this.enIncidencia = false,
     required this.mediosCobro,
     required this.almacenes,
     required this.agencias,

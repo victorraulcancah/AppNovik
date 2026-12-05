@@ -25,7 +25,15 @@ import 'despacho_ubigeo_picker.dart';
 /// Es un modal de alto fijo (regla del cliente): al cambiar de modalidad cambia el contenido, no el tamaño de la
 /// ventana. Si almacén ya empezó a prepararlo, se ve en solo lectura. Devuelve `true` si se confirmó (la lista se
 /// recarga).
-Future<bool> showDespachoInfo(BuildContext context, {required int saleId, required String documento}) async {
+///
+/// Con [enIncidencia] la abre el jefe desde "Resolver incidencia" (Cambiar información de despacho): guarda los cambios
+/// sin mover el pedido, que sigue en Incidencias hasta resolverla.
+Future<bool> showDespachoInfo(
+  BuildContext context, {
+  required int saleId,
+  required String documento,
+  bool enIncidencia = false,
+}) async {
   final estado = _DespachoInfoState(
     repo: context.read<DespachoInfoRepository>(),
     saleId: saleId,
@@ -40,7 +48,7 @@ Future<bool> showDespachoInfo(BuildContext context, {required int saleId, requir
     title: 'Información de despacho',
     subtitle: documento,
     icon: Icons.local_shipping_outlined,
-    primaryLabel: 'Confirmar despacho',
+    primaryLabel: enIncidencia ? 'Guardar cambios' : 'Confirmar despacho',
     // Se habilita al cargar y solo si el pedido todavía se puede cambiar.
     primaryEnabled: estado.puedeConfirmar,
     error: error,
@@ -724,7 +732,7 @@ class _DespachoInfoBodyState extends State<_DespachoInfoBody> {
         if (info.mediosCobro.isEmpty)
           Padding(
             padding: const EdgeInsets.only(left: 6, top: 4),
-            child: Text('El ejecutivo no tiene medios de cobro asignados (se asignan en Usuarios)', style: pequeno),
+            child: Text('No hay medios de cobro activos (se activan en Métodos de pago)', style: pequeno),
           ),
 
         const _Titulo('Datos del receptor'),
@@ -975,7 +983,9 @@ class _DespachoInfoBodyState extends State<_DespachoInfoBody> {
         ),
         const SizedBox(height: 8),
         Text(
-          editable
+          info.enIncidencia
+              ? 'El pedido sigue en Incidencias hasta resolverla.'
+              : editable
               ? 'Al confirmar, el pedido será enviado a almacén.'
               : 'El pedido ya está en preparación: solo lectura.',
           style: pequeno,

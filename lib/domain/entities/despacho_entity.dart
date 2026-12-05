@@ -14,7 +14,19 @@ enum EstadoDespacho {
       Icons.qr_code_scanner),
   listo('listo', 'Listos', 'Listo', 'Preparación finalizada', Color(0xFF2563EB), Icons.inventory),
   enCamino('en_camino', 'En camino', 'En camino', 'Pedido en traslado', Color(0xFF0E7490), Icons.local_shipping_outlined),
-  entregado('entregado', 'Entregados', 'Entregado', 'Proceso culminado', Color(0xFF15803D), Icons.check_circle_outline);
+  entregado('entregado', 'Entregados', 'Entregado', 'Proceso culminado', Color(0xFF15803D), Icons.check_circle_outline),
+
+  /// Fuera de las tarjetas (pedido del cliente, video "resolver incidencias"): con una incidencia registrada el pedido
+  /// queda en "Incidencia" hasta resolverla (el chip "Incidencias" de la lista).
+  incidencia('incidencia', 'Incidencias', 'Incidencia', 'Pedido detenido hasta resolver su incidencia',
+      Color(0xFFD97706), Icons.warning_amber_rounded),
+
+  /// El despacho cerrado al resolver una incidencia (documento reemplazado o rechazo definitivo): sale de la lista.
+  anulado('anulado', 'Anulados', 'Anulado', 'Despacho cerrado al resolver una incidencia', Color(0xFF64748B),
+      Icons.block);
+
+  /// Los 6 estados de las tarjetas, en orden (sin Incidencia ni Anulado).
+  static const tarjetas = [porConfirmar, porPreparar, preparando, listo, enCamino, entregado];
 
   /// Valor que usa el backend (`por_confirmar`…).
   final String key;
@@ -119,6 +131,9 @@ class FilaDespacho {
   /// Incidencias sin resolver del pedido.
   final int incidencias;
 
+  /// Del que está en "Incidencia": la etapa en la que se registró (a donde vuelve al resolverla).
+  final EstadoDespacho? etapa;
+
   const FilaDespacho({
     required this.saleId,
     required this.documento,
@@ -139,6 +154,7 @@ class FilaDespacho {
     required this.avance,
     required this.devuelto,
     required this.incidencias,
+    this.etapa,
   });
 
   String get simbolo => moneda == 'USD' ? r'$' : 'S/';
@@ -248,6 +264,20 @@ class IncidenciaDespacho {
   /// Minutos abierta (o hasta que se resolvió).
   final int minutos;
 
+  /// "Resolver incidencia": el despacho (D001), el estado del pedido ahora, quién se encarga y las soluciones del motivo.
+  final String? despacho;
+  final EstadoDespacho? despachoEstado;
+  final String? responsable;
+  final List<SolucionIncidencia> soluciones;
+
+  /// De la resuelta (o devuelta al vendedor): la solución aplicada y lo que pasó con el pedido.
+  final String? solucionTipo;
+  final String? solucionTexto;
+  final AccionIncidencia? accion;
+  final String? accionTexto;
+  final String? nuevoDocumento;
+  final DateTime? fechaReprogramada;
+
   const IncidenciaDespacho({
     required this.id,
     required this.codigo,
@@ -263,6 +293,74 @@ class IncidenciaDespacho {
     required this.resueltoPor,
     required this.fecha,
     required this.minutos,
+    this.despacho,
+    this.despachoEstado,
+    this.responsable,
+    this.soluciones = const [],
+    this.solucionTipo,
+    this.solucionTexto,
+    this.accion,
+    this.accionTexto,
+    this.nuevoDocumento,
+    this.fechaReprogramada,
+  });
+
+  /// Se resuelve con el pedido en "Incidencia"; la devuelta al vendedor se resuelve sola cuando la confirma de nuevo.
+  bool get resolvible =>
+      estado != EstadoIncidencia.resuelta && despachoEstado == EstadoDespacho.incidencia && soluciones.isNotEmpty;
+}
+
+/// Lo que pasa con el pedido al resolver una incidencia: sigue en su etapa, regresa a Listo con la nueva fecha, vuelve
+/// al vendedor o se cierra el despacho.
+enum AccionIncidencia {
+  continuar('continuar'),
+  listo('listo'),
+  porConfirmar('por_confirmar'),
+  anulado('anulado');
+
+  final String key;
+  const AccionIncidencia(this.key);
+
+  static AccionIncidencia? fromKey(String? key) => values.where((e) => e.key == key).firstOrNull;
+}
+
+/// Lo que pide una solución además de la observación.
+enum RequisitoSolucion {
+  /// El nuevo documento de venta (y verificar la anulación del original).
+  documento('documento'),
+
+  /// La nueva fecha de entrega.
+  fecha('fecha'),
+
+  /// Una verificación (información validada, autorización del cliente).
+  verificado('verificado');
+
+  final String key;
+  const RequisitoSolucion(this.key);
+
+  static RequisitoSolucion? fromKey(String? key) => values.where((e) => e.key == key).firstOrNull;
+}
+
+/// Una solución posible para el motivo de la incidencia (Mercadería localizada, Entrega reprogramada…).
+class SolucionIncidencia {
+  final String value;
+  final String label;
+  final AccionIncidencia accion;
+
+  /// "Continuar preparación", "Reprogramar entrega", "Cerrar despacho original"…
+  final String accionTexto;
+
+  /// La línea bajo la "Acción resultante" ("Se habilitará el proceso si no existen otros bloqueos pendientes.").
+  final String? accionAyuda;
+  final RequisitoSolucion? requiere;
+
+  const SolucionIncidencia({
+    required this.value,
+    required this.label,
+    required this.accion,
+    required this.accionTexto,
+    this.accionAyuda,
+    this.requiere,
   });
 }
 

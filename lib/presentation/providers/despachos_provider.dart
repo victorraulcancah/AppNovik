@@ -8,7 +8,7 @@ import '../../domain/entities/session_context_entity.dart';
 import '../../domain/usecases/despacho_usecases.dart';
 
 /// Estado de la Gestión de despachos: los pedidos a despachar con sus 6 estados como tarjetas, que también filtran,
-/// "Incidencias abiertas", búsqueda (documento, despacho o cliente), filtros (fechas, modalidad, ejecutivos,
+/// "Incidencias", búsqueda (documento, despacho o cliente), filtros (fechas, modalidad, ejecutivos,
 /// clientes) y Excel. Como la web, se piden todos los estados juntos y el estado se filtra aquí, así las tarjetas
 /// cuentan lo filtrado.
 class DespachosProvider extends ChangeNotifier {
@@ -41,7 +41,8 @@ class DespachosProvider extends ChangeNotifier {
   /// Estado elegido en las tarjetas (`null`: todos).
   EstadoDespacho? estado;
 
-  /// "Incidencias abiertas": los pedidos con incidencias sin resolver, de cualquier estado.
+  /// "Incidencias" (video "resolver incidencias"): los pedidos que salieron de su estado al registrar una incidencia y
+  /// esperan su solución.
   bool conIncidencias = false;
   FiltrosDespachos filtros = const FiltrosDespachos();
 
@@ -135,18 +136,18 @@ class DespachosProvider extends ChangeNotifier {
         return true;
       }).toList();
 
-  /// Lo que se ve en la lista: lo filtrado y, además, el estado elegido o solo los que tienen incidencias abiertas.
+  /// Lo que se ve en la lista: lo filtrado y, además, el estado elegido o solo los que están en "Incidencia".
   List<FilaDespacho> get filas {
     final base = filtradas;
-    if (conIncidencias) return base.where((f) => f.incidencias > 0).toList();
+    if (conIncidencias) return base.where((f) => f.estado == EstadoDespacho.incidencia).toList();
     if (estado != null) return base.where((f) => f.estado == estado).toList();
     return base;
   }
 
   int conteo(EstadoDespacho e) => filtradas.where((f) => f.estado == e).length;
 
-  /// Pedidos con incidencias abiertas (no la suma de incidencias: el ⚠ de cada pedido dice cuántas tiene).
-  int get incidenciasAbiertas => filtradas.where((f) => f.incidencias > 0).length;
+  /// Pedidos en "Incidencia" (no la suma de incidencias: el ⚠ de cada pedido dice cuántas tiene).
+  int get incidenciasAbiertas => filtradas.where((f) => f.estado == EstadoDespacho.incidencia).length;
 
   static List<String> _unicos(Iterable<String?> valores) =>
       (valores.whereType<String>().toSet().toList()..sort());

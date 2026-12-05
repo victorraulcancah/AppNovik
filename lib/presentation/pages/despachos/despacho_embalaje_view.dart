@@ -25,9 +25,6 @@ enum _Guardado { si, guardando, no }
 class DespachoEmbalajeView extends StatefulWidget {
   final int saleId;
 
-  /// Al cambiar, se vuelve a pedir el embalaje (por ejemplo, tras registrar una incidencia).
-  final int recargas;
-
   /// Cambió el estado del pedido (Listo, En camino, Entregado): la pantalla recarga su encabezado.
   final VoidCallback onCambio;
 
@@ -41,7 +38,6 @@ class DespachoEmbalajeView extends StatefulWidget {
   const DespachoEmbalajeView({
     super.key,
     required this.saleId,
-    required this.recargas,
     required this.onCambio,
     required this.onGuardado,
     required this.onVerProductos,
@@ -99,12 +95,6 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
       if (!_pesoFoco.hasFocus && _editandoPeso) setState(() => _editandoPeso = false);
     });
     _cargar();
-  }
-
-  @override
-  void didUpdateWidget(DespachoEmbalajeView old) {
-    super.didUpdateWidget(old);
-    if (old.recargas != widget.recargas) _cargar();
   }
 
   @override
@@ -491,14 +481,16 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
                 if (d.historial.isNotEmpty) ...[
                   const AppSectionTitle('Seguimiento'),
                   DespachoHistorialView(pasos: d.historial),
-                  if (d.firma != null) ...[
+                  // Entregado: el recuadro de la firma siempre, aunque no se haya firmado (video "fecha de entrega": que se
+                  // vea dónde queda la firma).
+                  if (d.estado == EstadoDespacho.entregado) ...[
                     const SizedBox(height: 16),
                     Text(
                       'Firma de quien recibió',
                       style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                     ),
                     const SizedBox(height: 6),
-                    DespachoFirmaGuardada(dataUrl: d.firma!),
+                    DespachoFirmaGuardada(dataUrl: d.firma),
                   ],
                 ],
               ],

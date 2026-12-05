@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 import '../../core/errors/failures.dart';
 import '../../core/utils/either.dart';
 import '../../domain/entities/despacho_entity.dart';
@@ -28,12 +29,33 @@ class DespachoRepositoryImpl with TokenGuard implements DespachoRepository {
       withToken((token) => remoteDataSource.getIncidencias(token, saleId: saleId));
 
   @override
-  Future<Either<Failure, void>> registrarIncidencia({required int saleId, required String motivo, String? comentario}) =>
-      withToken((token) => remoteDataSource.registrarIncidencia(token, saleId: saleId, motivo: motivo, comentario: comentario));
+  Future<Either<Failure, void>> registrarIncidencia({
+    required int saleId,
+    required String motivo,
+    String? comentario,
+  }) => withToken(
+    (token) => remoteDataSource.registrarIncidencia(token, saleId: saleId, motivo: motivo, comentario: comentario),
+  );
 
   @override
-  Future<Either<Failure, void>> actualizarIncidencia({required int id, required String estado, String? solucion}) =>
-      withToken((token) => remoteDataSource.actualizarIncidencia(token, id: id, estado: estado, solucion: solucion));
+  Future<Either<Failure, void>> resolverIncidencia({
+    required int id,
+    required String solucionTipo,
+    required String observacion,
+    String? nuevoDocumento,
+    bool? verificado,
+    DateTime? fecha,
+  }) => withToken(
+    (token) => remoteDataSource.resolverIncidencia(
+      token,
+      id: id,
+      solucionTipo: solucionTipo,
+      observacion: observacion,
+      nuevoDocumento: nuevoDocumento,
+      verificado: verificado,
+      fecha: fecha,
+    ),
+  );
 
   @override
   Future<Either<Failure, void>> regresarListo({required int saleId, required String motivo}) =>

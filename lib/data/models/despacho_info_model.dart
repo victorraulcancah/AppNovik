@@ -174,6 +174,7 @@ InformacionDespacho informacionDespachoFromJson(Map<String, dynamic> j) {
             fecha: _fechaHora(devolucion['fecha']),
           ),
     editable: _bool(j['editable']),
+    enIncidencia: _bool(j['enIncidencia']),
     mediosCobro: [
       for (final m in _list(j['mediosCobro']))
         if (_int(m['id']) != null) MedioCobro(id: _int(m['id'])!, nombre: _text(m['name']) ?? '—'),

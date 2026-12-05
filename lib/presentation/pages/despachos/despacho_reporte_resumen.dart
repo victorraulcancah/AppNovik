@@ -189,7 +189,7 @@ class _DespachoReporteResumenState extends State<DespachoReporteResumen> {
   Widget _estados(ResumenDespachos data) {
     final theme = Theme.of(context);
     final estados = [
-      for (final e in EstadoDespacho.values)
+      for (final e in EstadoDespacho.tarjetas)
         if (e != EstadoDespacho.porConfirmar) e,
     ];
     return DespachoCaja(
