@@ -98,6 +98,9 @@ class AppSkeletonList extends StatelessWidget {
       label: 'Cargando',
       child: AppShimmer(
         child: ListView.separated(
+          // También va dentro del scroll de los modales (sin alto fijo): sin esto la ventana no se dibujaba y quedaba
+          // solo la pantalla oscurecida.
+          shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
           itemCount: count,
