@@ -278,6 +278,10 @@ class IncidenciaDespacho {
   final String? nuevoDocumento;
   final DateTime? fechaReprogramada;
 
+  /// Producto dañado o faltante: qué productos y cuántos; y si se adjuntó una foto (se pide aparte).
+  final List<ProductoAfectado> productos;
+  final bool tieneEvidencia;
+
   const IncidenciaDespacho({
     required this.id,
     required this.codigo,
@@ -303,6 +307,8 @@ class IncidenciaDespacho {
     this.accionTexto,
     this.nuevoDocumento,
     this.fechaReprogramada,
+    this.productos = const [],
+    this.tieneEvidencia = false,
   });
 
   /// Se resuelve con el pedido en "Incidencia"; la devuelta al vendedor se resuelve sola cuando la confirma de nuevo.
@@ -378,7 +384,59 @@ class IncidenciasPedido {
   final List<MotivoIncidencia> motivos;
   final List<IncidenciaDespacho> incidencias;
 
-  const IncidenciasPedido({required this.estado, required this.motivos, required this.incidencias});
+  /// Lo que lleva el pedido, para elegir los productos afectados.
+  final List<ProductoDelPedido> productos;
+
+  const IncidenciasPedido({
+    required this.estado,
+    required this.motivos,
+    required this.incidencias,
+    this.productos = const [],
+  });
+}
+
+/// Los motivos que piden elegir los productos afectados (como `DespachoIncidencia::CON_PRODUCTOS`).
+const motivosConProductos = {'producto_danado', 'faltante'};
+
+/// Un producto del pedido: su código y lo que pidió el cliente.
+class ProductoDelPedido {
+  final int productSaleId;
+  final String codigo;
+  final String nombre;
+  final double cantidad;
+
+  const ProductoDelPedido({
+    required this.productSaleId,
+    required this.codigo,
+    required this.nombre,
+    required this.cantidad,
+  });
+}
+
+/// Lo que se manda al registrar: cuántas unidades de una línea del pedido están dañadas o faltan.
+class ProductoReportado {
+  final int productSaleId;
+  final double cantidad;
+  final String? serie;
+
+  const ProductoReportado({required this.productSaleId, required this.cantidad, this.serie});
+}
+
+/// Un producto de una incidencia ya registrada.
+class ProductoAfectado {
+  final String codigo;
+  final String nombre;
+  final double solicitado;
+  final double cantidad;
+  final String? serie;
+
+  const ProductoAfectado({
+    required this.codigo,
+    required this.nombre,
+    required this.solicitado,
+    required this.cantidad,
+    this.serie,
+  });
 }
 
 /// Tiempo legible a partir de minutos, como la web: "45 min", "3 h 10 min", "2 d 4 h".

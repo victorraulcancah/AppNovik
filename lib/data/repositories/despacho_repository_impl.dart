@@ -34,9 +34,22 @@ class DespachoRepositoryImpl with TokenGuard implements DespachoRepository {
     required int saleId,
     required String motivo,
     String? comentario,
+    List<ProductoReportado> productos = const [],
+    String? evidencia,
   }) => withToken(
-    (token) => remoteDataSource.registrarIncidencia(token, saleId: saleId, motivo: motivo, comentario: comentario),
+    (token) => remoteDataSource.registrarIncidencia(
+      token,
+      saleId: saleId,
+      motivo: motivo,
+      comentario: comentario,
+      productos: productos,
+      evidencia: evidencia,
+    ),
   );
+
+  @override
+  Future<Either<Failure, String>> getEvidencia({required int id}) =>
+      withToken((token) => remoteDataSource.getEvidencia(token, id: id));
 
   @override
   Future<Either<Failure, void>> resolverIncidencia({

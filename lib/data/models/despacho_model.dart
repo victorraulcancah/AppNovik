@@ -127,9 +127,24 @@ IncidenciaDespacho incidenciaDespachoFromJson(Map<String, dynamic> j) => Inciden
       accionTexto: _text(j['accion_texto']),
       nuevoDocumento: _text(j['nuevo_documento']),
       fechaReprogramada: _date(j['fecha_reprogramada']),
+      productos: [
+        for (final p in _maps(j['productos']))
+          ProductoAfectado(
+            codigo: _text(p['codigo']) ?? '—',
+            nombre: _text(p['nombre']) ?? '',
+            solicitado: _doubleOrNull(p['solicitado']) ?? 0,
+            cantidad: _doubleOrNull(p['cantidad']) ?? 0,
+            serie: _text(p['serie']),
+          ),
+      ],
+      tieneEvidencia: _bool(j['tiene_evidencia']),
     );
 
-/// `GET /gestion-despachos/{saleId}/incidencias`: `{estado, motivos: [{value, label}], incidencias: [...]}`.
+Iterable<Map<String, dynamic>> _maps(dynamic v) =>
+    v is List ? v.whereType<Map>().map((m) => m.cast<String, dynamic>()) : const [];
+
+/// `GET /gestion-despachos/{saleId}/incidencias`: `{estado, motivos: [{value, label}], productos: [...],
+/// incidencias: [...]}`.
 IncidenciasPedido incidenciasPedidoFromJson(Map<String, dynamic> j) {
   final motivos = j['motivos'];
   final incidencias = j['incidencias'];
@@ -145,5 +160,15 @@ IncidenciasPedido incidenciasPedidoFromJson(Map<String, dynamic> j) {
     incidencias: incidencias is List
         ? [for (final i in incidencias) if (i is Map) incidenciaDespachoFromJson(i.cast<String, dynamic>())]
         : const [],
+    productos: [
+      for (final p in _maps(j['productos']))
+        if (_int(p['product_sale_id']) != null)
+          ProductoDelPedido(
+            productSaleId: _int(p['product_sale_id'])!,
+            codigo: _text(p['codigo']) ?? _text(p['nombre']) ?? '—',
+            nombre: _text(p['nombre']) ?? '',
+            cantidad: _doubleOrNull(p['cantidad']) ?? 0,
+          ),
+    ],
   );
 }

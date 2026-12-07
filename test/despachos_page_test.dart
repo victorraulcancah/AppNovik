@@ -214,9 +214,19 @@ void main() {
 
   testWidgets('el carrito y la modalidad van pegados al borde derecho, alineados con el botón', (tester) async {
     await _pantalla(tester, pedidos: 1);
-    final modalidad = tester.getRect(find.text('Delivery · LIMA')).right;
+    final modalidad = tester.getRect(find.text('Delivery')).right;
     final boton = tester.getRect(find.widgetWithText(FilledButton, 'Preparar')).right;
     expect(modalidad, moreOrLessEquals(boton, epsilon: 0.5));
+    // Los nombres no van en mayúsculas.
+    expect(find.text('Ana R.'), findsOneWidget);
+    expect(find.text('Cliente 0'), findsOneWidget);
+  });
+
+  test('los nombres en mayúsculas se escriben como nombre propio, sin tocar las siglas', () {
+    expect(nombrePropio('MARIA DEL PILAR MOSQUETA QUISPE'), 'Maria del Pilar Mosqueta Quispe');
+    expect(nombrePropio('BATERIAS MIRENE SAC'), 'Baterias Mirene SAC');
+    expect(nombrePropio('MULTISERVICIOS ÑAHUI E.I.R.L.'), 'Multiservicios Ñahui E.I.R.L.');
+    expect(nombrePropio('Car Audio McLaren'), 'Car Audio McLaren');
   });
 
   testWidgets('sin pedidos se ven las tarjetas y el aviso', (tester) async {

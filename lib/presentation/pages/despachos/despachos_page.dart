@@ -474,12 +474,13 @@ class EstadoDespachoBadge extends StatelessWidget {
   }
 }
 
-/// Un pedido de la lista, con el diseño del cliente (05/12): documento con la fecha y el ⋮; el cliente; el ejecutivo
+/// Un pedido de la lista, con el diseño del cliente (07/12): documento con la fecha y el ⋮; el cliente; el ejecutivo
 /// comercial (el vendedor) con el ícono de persona y su nombre e inicial del apellido (no para el chofer), y a la
-/// derecha la modalidad y el destino; bultos, responsable y "Por cobrar" (al filtrar En camino o Entregados, y siempre
-/// para el chofer). Abajo, la orden de despacho (D001), el estado (en "Todos"), ⚠ incidencias y "Devuelto", y el
-/// botón de lo que toca: Completar datos, Preparar, Continuar, Resolver o Ver detalle. El número del documento abre la
-/// venta (como en la web, menos para el chofer, el auxiliar y el jefe de almacén).
+/// derecha la modalidad (con el destino si no es Delivery). En medio, el avance de la preparación y el responsable
+/// (con los bultos y "Por cobrar": al filtrar En camino o Entregados, y siempre para el chofer). Abajo, la orden de
+/// despacho (D001), el estado (en "Todos"), ⚠ incidencias y "Devuelto", y el botón de lo que toca: Completar datos,
+/// Preparar, Continuar, Resolver o Ver detalle. El número del documento abre la venta (como en la web, menos para el
+/// chofer, el auxiliar y el jefe de almacén).
 class _DespachoCard extends StatelessWidget {
   final FilaDespacho fila;
   final ListaDespachos lista;
@@ -574,28 +575,68 @@ class _DespachoCard extends StatelessWidget {
     ];
   }
 
+  static Color _azul(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? const Color(0xFF93C5FD) : const Color(0xFF2563EB);
+
   Widget _enlace(BuildContext context, IconData icon, String texto, VoidCallback onTap) {
-    final color = Theme.of(context).brightness == Brightness.dark ? const Color(0xFF7DD3FC) : const Color(0xFF0284C7);
+    final color = _azul(context);
     return InkWell(
       borderRadius: BorderRadius.circular(6),
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 15, color: color),
-            const SizedBox(width: 4),
+            Icon(icon, size: 18, color: color),
+            const SizedBox(width: 8),
             Flexible(
               child: Text(
                 texto,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w600),
+                style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w600),
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// "26/88 und.", la barra y el porcentaje de lo verificado.
+  Widget _avance(BuildContext context, AvancePreparacion a) {
+    final theme = Theme.of(context);
+    final parte = (a.verificadas / a.unidades).clamp(0.0, 1.0);
+    const cifras = [FontFeature.tabularFigures()];
+    return Tooltip(
+      message: '${a.verificadas} de ${a.unidades} unidades verificadas (avance guardado)',
+      child: Row(
+        children: [
+          Text(
+            '${a.verificadas}/${a.unidades} und.',
+            style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600, fontFeatures: cifras),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: LinearProgressIndicator(
+              value: parte,
+              minHeight: 8,
+              borderRadius: BorderRadius.circular(999),
+              color: _azul(context),
+              backgroundColor: theme.colorScheme.surfaceContainerHigh,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            '${(parte * 100).round()}%',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: _azul(context),
+              fontWeight: FontWeight.w700,
+              fontFeatures: cifras,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -633,12 +674,17 @@ class _DespachoCard extends StatelessWidget {
         : (f.modalidad != null ? 'No cobrar' : null);
     final menu = _menu();
     final boton = _boton();
-    final ejecutivo = !lista.esChofer && f.ejecutivo != null ? nombreEInicial(f.ejecutivo!) : null;
-    final modalidad = [if (f.modalidad != null) f.modalidad!.lista, ?f.destino].join(' · ');
-    final detalle = [
-      if (f.bultos != null) '${f.bultos} bulto${f.bultos == 1 ? '' : 's'}',
-      if (f.responsable != null) 'Responsable: ${f.responsable}',
+    final ejecutivo = !lista.esChofer && f.ejecutivo != null ? nombrePropio(nombreEInicial(f.ejecutivo!)) : null;
+    // En Delivery basta la modalidad (diseño del cliente); en agencia o tienda importa el destino.
+    final modalidad = [
+      if (f.modalidad != null) f.modalidad!.lista,
+      if (f.modalidad != ModalidadDespacho.delivery) ?f.destino,
     ].join(' · ');
+    final bultos = f.bultos == null ? null : '${f.bultos} bulto${f.bultos == 1 ? '' : 's'}';
+    final detalle = [?f.responsable, ?bultos].join(' · ');
+    final avance = f.estado == EstadoDespacho.preparando && (f.avance?.unidades ?? 0) > 0 ? f.avance : null;
+    final dato = theme.textTheme.bodyMedium;
+    const linea = Padding(padding: EdgeInsets.symmetric(vertical: 10), child: Divider(height: 1));
 
     return AppPressScale(
       scale: 0.985,
@@ -646,13 +692,13 @@ class _DespachoCard extends StatelessWidget {
         color: scheme.surfaceContainerLowest,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(16),
           side: BorderSide(color: scheme.outlineVariant),
         ),
         child: InkWell(
           onTap: () => _abrir(context),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 4, 10),
+            padding: const EdgeInsets.fromLTRB(16, 8, 4, 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -666,7 +712,7 @@ class _DespachoCard extends StatelessWidget {
                               f.documento,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                              style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
                             ),
                     ),
                     if (f.fecha != null) Text(_fecha.format(f.fecha!), style: tenue),
@@ -686,23 +732,23 @@ class _DespachoCard extends StatelessWidget {
                     children: [
                       if (f.cliente != null)
                         Text(
-                          f.cliente!,
+                          nombrePropio(f.cliente!),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                          style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
                         ),
                       // El ejecutivo comercial (el vendedor) con el ícono de persona; la modalidad a la derecha.
                       if (ejecutivo != null || modalidad.isNotEmpty)
                         Padding(
-                          padding: const EdgeInsets.only(top: 4),
+                          padding: const EdgeInsets.only(top: 8),
                           child: Row(
                             children: [
                               if (ejecutivo != null) ...[
-                                Icon(Icons.person_outline, size: 17, color: scheme.onSurfaceVariant),
-                                const SizedBox(width: 4),
+                                Icon(Icons.person_outline, size: 18, color: scheme.onSurfaceVariant),
+                                const SizedBox(width: 8),
                                 Expanded(
                                   flex: 2,
-                                  child: Text(ejecutivo, maxLines: 1, overflow: TextOverflow.ellipsis, style: tenue),
+                                  child: Text(ejecutivo, maxLines: 1, overflow: TextOverflow.ellipsis, style: dato),
                                 ),
                               ],
                               // El carrito y la modalidad, pegados al borde derecho (pedido del cliente).
@@ -714,15 +760,15 @@ class _DespachoCard extends StatelessWidget {
                                     children: [
                                       const SizedBox(width: 8),
                                       if (f.modalidad != null) ...[
-                                        Icon(f.modalidad!.icono, size: 17, color: scheme.onSurfaceVariant),
-                                        const SizedBox(width: 4),
+                                        Icon(f.modalidad!.icono, size: 18, color: scheme.onSurfaceVariant),
+                                        const SizedBox(width: 8),
                                       ],
                                       Flexible(
                                         child: Text(
                                           modalidad,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: tenue,
+                                          style: dato,
                                         ),
                                       ),
                                     ],
@@ -731,29 +777,42 @@ class _DespachoCard extends StatelessWidget {
                             ],
                           ),
                         ),
-                      if (detalle.isNotEmpty || cobro != null)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 2),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(detalle, maxLines: 1, overflow: TextOverflow.ellipsis, style: tenue),
-                              ),
-                              if (cobro != null) ...[
-                                const SizedBox(width: 8),
-                                Text(
-                                  cobro,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    color: cobra ? const Color(0xFFB45309) : const Color(0xFF15803D),
-                                    fontFeatures: const [FontFeature.tabularFigures()],
+                      // El avance de la preparación y quién la lleva.
+                      if (avance != null || detalle.isNotEmpty || cobro != null) ...[
+                        linea,
+                        if (avance != null) _avance(context, avance),
+                        if (detalle.isNotEmpty || cobro != null)
+                          Padding(
+                            padding: EdgeInsets.only(top: avance == null ? 0 : 10),
+                            child: Row(
+                              children: [
+                                if (detalle.isNotEmpty) ...[
+                                  Icon(
+                                    f.responsable != null ? Icons.how_to_reg_outlined : Icons.inventory_2_outlined,
+                                    size: 18,
+                                    color: scheme.onSurfaceVariant,
                                   ),
+                                  const SizedBox(width: 8),
+                                ],
+                                Expanded(
+                                  child: Text(detalle, maxLines: 1, overflow: TextOverflow.ellipsis, style: dato),
                                 ),
+                                if (cobro != null) ...[
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    cobro,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: cobra ? const Color(0xFFB45309) : const Color(0xFF15803D),
+                                      fontFeatures: const [FontFeature.tabularFigures()],
+                                    ),
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
-                        ),
-                      const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Divider(height: 1)),
+                      ],
+                      linea,
                       // La orden de despacho, el estado (en "Todos" o en Incidencias), ⚠ y "Devuelto"; el botón a la
                       // derecha. En pantallas angostas o con letra grande, el botón baja a su propia fila.
                       LayoutBuilder(
@@ -770,7 +829,8 @@ class _DespachoCard extends StatelessWidget {
                                     f.despacho!,
                                     () => showOrdenDespacho(context, saleId: f.saleId, despacho: f.despacho!),
                                   ),
-                                if (estadoFiltro == null || f.avance != null)
+                                // Preparando ya se ve en la barra de avance.
+                                if (estadoFiltro == null && avance == null)
                                   EstadoDespachoBadge(estado: f.estado, avance: f.avance),
                                 if (f.incidencias > 0)
                                   Tooltip(
@@ -846,7 +906,6 @@ class _DocumentoVentaState extends State<_DocumentoVenta> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = theme.brightness == Brightness.dark ? const Color(0xFF7DD3FC) : const Color(0xFF0284C7);
     return Align(
       alignment: Alignment.centerLeft,
       child: Tooltip(
@@ -860,7 +919,7 @@ class _DocumentoVentaState extends State<_DocumentoVenta> {
               widget.documento,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, color: color),
+              style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
             ),
           ),
         ),
@@ -880,15 +939,14 @@ class _BotonTarjeta extends StatelessWidget {
   Widget build(BuildContext context) {
     // Azul, como en el diseño del cliente: relleno para lo que toca hacer, celeste suave para ver.
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final fondo = principal ? const Color(0xFF0284C7) : (dark ? const Color(0xFF0C4A6E) : const Color(0xFFE0F2FE));
-    final colorTexto = principal ? Colors.white : (dark ? const Color(0xFFBAE6FD) : const Color(0xFF075985));
+    final fondo = principal ? const Color(0xFF2563EB) : (dark ? const Color(0xFF1E3A8A) : const Color(0xFFDBEAFE));
+    final colorTexto = principal ? Colors.white : (dark ? const Color(0xFFBFDBFE) : const Color(0xFF1E40AF));
     final estilo = ButtonStyle(
       backgroundColor: WidgetStatePropertyAll(fondo),
       foregroundColor: WidgetStatePropertyAll(colorTexto),
-      visualDensity: VisualDensity.compact,
       // El tema hace los botones de todo el ancho; este va al lado de la orden de despacho.
-      minimumSize: const WidgetStatePropertyAll(Size(0, 38)),
-      padding: const WidgetStatePropertyAll(EdgeInsets.fromLTRB(14, 0, 8, 0)),
+      minimumSize: const WidgetStatePropertyAll(Size(0, 44)),
+      padding: const WidgetStatePropertyAll(EdgeInsets.fromLTRB(18, 0, 10, 0)),
       shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
     );
     final hijo = Row(
@@ -1122,6 +1180,25 @@ class _FiltrosBody extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "MARIA DEL PILAR QUISPE" → "Maria del Pilar Quispe" (diseño de la tarjeta). Las siglas ("SAC", "E.I.R.L.", "R.")
+/// quedan igual, y lo que ya viene con minúsculas se respeta.
+String nombrePropio(String nombre) {
+  final texto = nombre.trim();
+  if (texto != texto.toUpperCase()) return texto;
+  const enlaces = {'DE', 'DEL', 'LA', 'LAS', 'LOS', 'Y', 'E'};
+  const siglas = {'SA', 'SAC', 'SRL', 'EIRL', 'SAA'};
+  final partes = texto.split(RegExp(r'\s+'));
+  return [
+    for (var i = 0; i < partes.length; i++)
+      if (partes[i].contains('.') || siglas.contains(partes[i]))
+        partes[i]
+      else if (i > 0 && enlaces.contains(partes[i]))
+        partes[i].toLowerCase()
+      else
+        partes[i].characters.take(1).toString() + partes[i].characters.skip(1).toString().toLowerCase(),
+  ].join(' ');
 }
 
 /// "GEORGE BECERRA" → "GEORGE B.": el nombre y la inicial del apellido (pedido del cliente, como el Responsable).

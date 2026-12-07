@@ -13,7 +13,18 @@ abstract class DespachoRepository {
 
   Future<Either<Failure, IncidenciasPedido>> getIncidencias({required int saleId});
 
-  Future<Either<Failure, void>> registrarIncidencia({required int saleId, required String motivo, String? comentario});
+  /// En producto dañado y faltante van los [productos] afectados; en el dañado, además, la foto de [evidencia]
+  /// (data URL).
+  Future<Either<Failure, void>> registrarIncidencia({
+    required int saleId,
+    required String motivo,
+    String? comentario,
+    List<ProductoReportado> productos,
+    String? evidencia,
+  });
+
+  /// La foto de evidencia de una incidencia, como data URL.
+  Future<Either<Failure, String>> getEvidencia({required int id});
 
   /// "Resolver incidencia": la solución del motivo, su observación y lo que pide (nuevo documento, verificación o la
   /// nueva fecha). El pedido sigue en su etapa, regresa a Listo, vuelve al vendedor o se cierra.

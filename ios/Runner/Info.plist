@@ -7,7 +7,9 @@
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Novik reconoce tu voz para buscar productos hablando.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Novik usa la cámara para escanear códigos de barras de productos.</string>
+	<string>Novik usa la cámara para escanear códigos de barras y fotografiar la evidencia de una incidencia.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Novik usa tus fotos para adjuntar la evidencia de una incidencia.</string>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>tel</string>

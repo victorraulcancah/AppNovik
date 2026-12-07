@@ -6,6 +6,7 @@ import '../../../domain/entities/despacho_entity.dart';
 import '../../../domain/repositories/despacho_repository.dart';
 import '../../components/components.dart';
 import '../../utils/success_snack.dart';
+import 'despacho_incidencia_productos.dart';
 import 'despacho_info_sheet.dart' show showDespachoInfo;
 
 /// Píldora del estado de una incidencia con su color (Pendiente, En revisión, Resuelta).
@@ -77,10 +78,8 @@ String _fecha(DateTime? d) => d == null ? '' : _fechaCorta.format(d);
 /// del pedido, video "resolver incidencias"). Devuelve `true` si se registró.
 Future<bool> showRegistrarIncidencia(BuildContext context, {required int saleId, required String documento}) async {
   final repo = context.read<DespachoRepository>();
-  final motivo = ValueNotifier<String?>(null);
-  final comentario = TextEditingController();
+  final reporte = ReporteIncidencia();
   final error = ValueNotifier<String?>(null);
-  final listo = ValueNotifier<bool>(false);
   final datos = repo.getIncidencias(saleId: saleId);
 
   final result = await showAppModal(
@@ -90,75 +89,81 @@ Future<bool> showRegistrarIncidencia(BuildContext context, {required int saleId,
     icon: Icons.warning_amber_rounded,
     tone: AppModalTone.normal,
     primaryLabel: 'Registrar incidencia',
-    primaryEnabled: listo,
+    primaryEnabled: reporte.listo,
     error: error,
     fixedHeight: true,
     onPrimary: () async {
       error.value = null;
-      final r = await repo.registrarIncidencia(saleId: saleId, motivo: motivo.value!, comentario: comentario.text);
+      final r = await repo.registrarIncidencia(
+        saleId: saleId,
+        motivo: reporte.motivo!,
+        comentario: reporte.comentario.text,
+        productos: reporte.productos,
+        evidencia: reporte.evidencia,
+      );
       if (r.isLeft) {
         error.value = r.left.message;
         throw Exception(r.left.message);
       }
     },
-    child: FutureBuilder(
-      future: datos,
-      builder: (context, snap) {
-        if (!snap.hasData) return const AppSkeletonForm();
-        final r = snap.data!;
-        if (r.isLeft) {
-          return AppEmptyState(icon: Icons.cloud_off_outlined, title: 'No se pudo cargar', message: r.left.message);
-        }
-        final info = r.right;
-        return ValueListenableBuilder<String?>(
-          valueListenable: motivo,
-          builder: (context, elegido, _) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (info.motivos.isEmpty)
-                Text(
-                  'En este estado el pedido no admite incidencias.',
-                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
-                )
-              else ...[
-                const AppSectionTitle('Motivo'),
-                RadioGroup<String>(
-                  groupValue: elegido,
-                  onChanged: (v) {
-                    motivo.value = v;
-                    listo.value = v != null;
-                  },
-                  child: Column(
-                    children: [
-                      for (final m in info.motivos)
-                        RadioListTile<String>(
-                          value: m.value,
-                          title: Text(m.label),
-                          contentPadding: EdgeInsets.zero,
-                          dense: true,
-                        ),
-                    ],
+    child: AppDisposer(
+      onDispose: [reporte.dispose, error.dispose],
+      child: FutureBuilder(
+        future: datos,
+        builder: (context, snap) {
+          if (!snap.hasData) return const AppSkeletonForm();
+          final r = snap.data!;
+          if (r.isLeft) {
+            return AppEmptyState(icon: Icons.cloud_off_outlined, title: 'No se pudo cargar', message: r.left.message);
+          }
+          final info = r.right;
+          reporte.cargar(info.productos);
+          return ListenableBuilder(
+            listenable: reporte,
+            builder: (context, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (info.motivos.isEmpty)
+                  Text(
+                    'En este estado el pedido no admite incidencias.',
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  )
+                else ...[
+                  const AppSectionTitle('Motivo'),
+                  RadioGroup<String>(
+                    groupValue: reporte.motivo,
+                    onChanged: (v) => reporte.cambiar(() => reporte.motivo = v),
+                    child: Column(
+                      children: [
+                        for (final m in info.motivos)
+                          RadioListTile<String>(
+                            value: m.value,
+                            title: Text(m.label),
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 12),
-                DespachoCampoTexto(
-                  controller: comentario,
-                  label: 'Comentario (opcional)',
-                  hint: 'Qué pasó, qué producto, etc.',
-                  maxLines: 3,
-                  maxLength: 300,
-                ),
+                  // Producto dañado o faltante: qué códigos del pedido y cuántos (video del cliente del 07/12).
+                  if (reporte.pideProductos) ProductosAfectadosForm(r: reporte),
+                  const SizedBox(height: 12),
+                  DespachoCampoTexto(
+                    controller: reporte.comentario,
+                    label: 'Comentario (opcional)',
+                    hint: 'Describe lo ocurrido...',
+                    maxLines: 3,
+                    maxLength: 300,
+                  ),
+                  if (reporte.danado) ...[const SizedBox(height: 8), EvidenciaFotograficaCampo(r: reporte)],
+                ],
               ],
-            ],
-          ),
-        );
-      },
+            ),
+          );
+        },
+      ),
     ),
   );
-  motivo.dispose();
-  error.dispose();
-  listo.dispose();
-  comentario.dispose();
   if (result == true && context.mounted) {
     showSuccessSnack(context, 'Incidencia registrada: el pedido pasó a Incidencias');
   }
@@ -527,6 +532,7 @@ class _ResolverIncidenciaBody extends StatelessWidget {
               ],
             ),
           ),
+          ProductosAfectadosDetalle(incidencia: i),
           const SizedBox(height: 16),
           if (resolver) ..._formulario(context) else ..._resultado(context, dato, fila),
         ],

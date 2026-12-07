@@ -18,7 +18,17 @@ abstract class DespachoRemoteDataSource {
 
   Future<IncidenciasPedido> getIncidencias(String token, {required int saleId});
 
-  Future<void> registrarIncidencia(String token, {required int saleId, required String motivo, String? comentario});
+  Future<void> registrarIncidencia(
+    String token, {
+    required int saleId,
+    required String motivo,
+    String? comentario,
+    List<ProductoReportado> productos,
+    String? evidencia,
+  });
+
+  /// La foto de evidencia de una incidencia, como data URL.
+  Future<String> getEvidencia(String token, {required int id});
 
   Future<void> resolverIncidencia(
     String token, {
@@ -96,11 +106,32 @@ class DespachoRemoteDataSourceImpl implements DespachoRemoteDataSource {
   }
 
   @override
-  Future<void> registrarIncidencia(String token, {required int saleId, required String motivo, String? comentario}) =>
-      _post(token, '$_base/$saleId/incidencias', {
-        'motivo': motivo,
-        if (comentario != null && comentario.trim().isNotEmpty) 'comentario': comentario.trim(),
-      });
+  Future<void> registrarIncidencia(
+    String token, {
+    required int saleId,
+    required String motivo,
+    String? comentario,
+    List<ProductoReportado> productos = const [],
+    String? evidencia,
+  }) => _post(token, '$_base/$saleId/incidencias', {
+    'motivo': motivo,
+    if (comentario != null && comentario.trim().isNotEmpty) 'comentario': comentario.trim(),
+    if (productos.isNotEmpty)
+      'productos': [
+        for (final p in productos)
+          {'product_sale_id': p.productSaleId, 'cantidad': p.cantidad, 'serie': ?p.serie},
+      ],
+    'evidencia': ?evidencia,
+  });
+
+  @override
+  Future<String> getEvidencia(String token, {required int id}) async {
+    final body = await sendApiRequest(
+      () => client.get(_uri('$_base/incidencias/$id/evidencia'), headers: ApiConstants.authHeaders(token)),
+      retry: true,
+    );
+    return '${(body as Map)['imagen']}';
+  }
 
   @override
   Future<void> resolverIncidencia(
