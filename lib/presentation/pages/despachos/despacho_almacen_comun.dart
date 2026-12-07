@@ -22,9 +22,6 @@ Color despachoTextoDe(BuildContext context, Color base) {
   return HSLColor.fromColor(base).withLightness(dark ? 0.72 : 0.32).toColor();
 }
 
-/// "03/12/26 3:05 pm", como la web.
-String despachoFechaHora(DateTime d) => DateFormat('dd/MM/yy h:mm a').format(d).toLowerCase();
-
 /// "03/12 3:05 pm".
 String despachoDiaHora(DateTime d) => DateFormat('dd/MM h:mm a').format(d).toLowerCase();
 
@@ -236,8 +233,9 @@ class DespachoPie extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (icono != null) ...[Icon(icono, size: 20), const SizedBox(width: 8)],
+        // En una línea: en un teléfono angosto se achica.
         Flexible(
-          child: Text(texto, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis),
+          child: FittedBox(fit: BoxFit.scaleDown, child: Text(texto, maxLines: 1)),
         ),
       ],
     );
@@ -285,6 +283,7 @@ class DespachoPie extends StatelessWidget {
               foregroundColor: scheme.onSurface,
               side: BorderSide(color: scheme.outline),
               minimumSize: const Size(0, 52),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radius)),
             ),
             onPressed: cargando ? null : onSecundario,
@@ -298,6 +297,7 @@ class DespachoPie extends StatelessWidget {
             child: FilledButton(
               style: FilledButton.styleFrom(
                 minimumSize: const Size(0, 52),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
                 backgroundColor: AppTheme.strongFill(theme.brightness),
                 foregroundColor: Colors.white,
               ),
@@ -317,8 +317,8 @@ class DespachoPie extends StatelessWidget {
   }
 }
 
-/// Línea de tiempo del despacho: cada paso con su color, quién lo hizo y cuándo, unidos por una línea (pedido del
-/// cliente: que se vea el recorrido).
+/// Línea de tiempo del despacho (diseño del cliente): los pasos numerados y unidos por una línea; debajo de cada
+/// título, cuándo y quién.
 class DespachoHistorialView extends StatelessWidget {
   final List<DespachoPasoHistorial> pasos;
   const DespachoHistorialView({super.key, required this.pasos});
@@ -336,15 +336,10 @@ class DespachoHistorialView extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 SizedBox(
-                  width: 14,
+                  width: 20,
                   child: Column(
                     children: [
-                      Container(
-                        margin: const EdgeInsets.only(top: 5),
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(color: pasos[i].estado.color, shape: BoxShape.circle),
-                      ),
+                      Text('${i + 1}', style: theme.textTheme.bodyMedium),
                       if (i < pasos.length - 1)
                         Expanded(
                           child: Container(
@@ -366,26 +361,19 @@ class DespachoHistorialView extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Wrap(
-                          spacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.end,
-                          children: [
-                            Text(
-                              pasos[i].titulo,
-                              style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-                            ),
-                            if (pasos[i].fecha != null)
-                              Text(
-                                despachoFechaHora(pasos[i].fecha!),
-                                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                              ),
-                          ],
+                        Text(pasos[i].titulo, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 2),
+                        Text(
+                          [
+                            if (pasos[i].fecha != null) ...[
+                              DateFormat('dd/MM/yy').format(pasos[i].fecha!),
+                              despachoHora(pasos[i].fecha!),
+                            ],
+                            pasos[i].por,
+                            pasos[i].detalle,
+                          ].whereType<String>().join(' · '),
+                          style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                         ),
-                        if (pasos[i].por != null || pasos[i].detalle != null)
-                          Text(
-                            [pasos[i].por, pasos[i].detalle].whereType<String>().join(' · '),
-                            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
                       ],
                     ),
                   ),

@@ -46,17 +46,12 @@ class DespachosPage extends StatefulWidget {
 }
 
 class _DespachosPageState extends State<DespachosPage> {
-  final _tabs = AppTabsController();
   final _search = TextEditingController();
   Timer? _debounce;
-
-  /// Las pestañas Reportes y Ajustes piden sus datos la primera vez que se abren.
-  final _abiertas = <int>{0};
 
   @override
   void initState() {
     super.initState();
-    _tabs.addListener(_onTab);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final provider = context.read<DespachosProvider>();
@@ -68,13 +63,9 @@ class _DespachosPageState extends State<DespachosPage> {
   @override
   void dispose() {
     _debounce?.cancel();
-    _tabs.removeListener(_onTab);
-    _tabs.dispose();
     _search.dispose();
     super.dispose();
   }
-
-  void _onTab() => setState(() => _abiertas.add(_tabs.index));
 
   void _onSearchChanged(String text) {
     _debounce?.cancel();
@@ -91,21 +82,6 @@ class _DespachosPageState extends State<DespachosPage> {
 
   @override
   Widget build(BuildContext context) {
-    final session = context.watch<AuthProvider>().session;
-    final conReportes = despachosConReportes(session);
-    final conAjustes = despachosConAjustes(session);
-
-    final tabs = <AppTabItem>[
-      const AppTabItem(label: 'Despachos', icon: Icons.local_shipping_outlined, child: SizedBox.shrink()),
-      if (conReportes) const AppTabItem(label: 'Reportes', icon: Icons.bar_chart_outlined, child: SizedBox.shrink()),
-      if (conAjustes) const AppTabItem(label: 'Ajustes', icon: Icons.settings_outlined, child: SizedBox.shrink()),
-    ];
-    // Índice de cada pestaña según las que se ven.
-    final iReportes = conReportes ? 1 : -1;
-    final iAjustes = conAjustes ? (conReportes ? 2 : 1) : -1;
-    // Si cambió el rol y ya no está la pestaña elegida, se vuelve a Despachos (después de dibujar).
-    if (_tabs.index >= tabs.length) WidgetsBinding.instance.addPostFrameCallback((_) => _tabs.select(0));
-
     return Column(
       children: [
         const AppPageHeader(
@@ -114,46 +90,22 @@ class _DespachosPageState extends State<DespachosPage> {
           subtitle: 'Pedidos por despachar y su seguimiento',
           trailing: AppAccountMenu(),
         ),
-        if (tabs.length > 1) AppTabBar(tabs: tabs, controller: _tabs),
         Expanded(
-          child: ListenableBuilder(
-            listenable: _tabs,
-            builder: (context, _) => Stack(
-              fit: StackFit.expand,
-              children: [
-                Visibility(
-                  visible: _tabs.index == 0,
-                  maintainState: true,
-                  child: _DespachosTab(search: _search, onSearchChanged: _onSearchChanged, onScanned: _onScanned),
-                ),
-                if (iReportes >= 0 && _abiertas.contains(iReportes))
-                  Visibility(
-                    visible: _tabs.index == iReportes,
-                    maintainState: true,
-                    child: const DespachoReportesView(),
-                  ),
-                if (iAjustes >= 0 && _abiertas.contains(iAjustes))
-                  Visibility(
-                    visible: _tabs.index == iAjustes,
-                    maintainState: true,
-                    child: const DespachoAgenciasView(),
-                  ),
-              ],
-            ),
-          ),
+          child: _DespachosLista(search: _search, onSearchChanged: _onSearchChanged, onScanned: _onScanned),
         ),
       ],
     );
   }
 }
 
-/// La pestaña Despachos: búsqueda, filtros, tarjetas de estado y la lista de pedidos.
-class _DespachosTab extends StatelessWidget {
+/// Búsqueda y filtros (fijos) y, debajo, las tarjetas de estado y los pedidos, que se deslizan juntos para ver más
+/// pedidos (pedido del cliente, como en Reportes). Reportes y Ajustes van en "Acciones", según el rol.
+class _DespachosLista extends StatelessWidget {
   final TextEditingController search;
   final ValueChanged<String> onSearchChanged;
   final ValueChanged<String> onScanned;
 
-  const _DespachosTab({required this.search, required this.onSearchChanged, required this.onScanned});
+  const _DespachosLista({required this.search, required this.onSearchChanged, required this.onScanned});
 
   static final _dia = DateFormat('dd/MM/yy');
 
@@ -203,6 +155,7 @@ class _DespachosTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.watch<DespachosProvider>();
+    final session = context.watch<AuthProvider>().session;
     final activos = _activos(p);
     return Center(
       child: ConstrainedBox(
@@ -212,7 +165,7 @@ class _DespachosTab extends StatelessWidget {
             Column(
               children: [
                 AppSearchBar(
-                  hint: 'Buscar documento, despacho o cliente',
+                  hint: 'Buscar',
                   controller: search,
                   onChanged: onSearchChanged,
                   onFilter: () => showFiltrosDespachos(context),
@@ -220,8 +173,6 @@ class _DespachosTab extends StatelessWidget {
                   onScanned: onScanned,
                 ),
                 AppActiveFilters(filters: activos, onClear: () => p.setFiltros(const FiltrosDespachos())),
-                _EstadosTiles(provider: p),
-                _ChipsVista(provider: p),
                 Expanded(child: _lista(context, p)),
               ],
             ),
@@ -242,6 +193,20 @@ class _DespachosTab extends StatelessWidget {
                     color: const Color(0xFF0D9488),
                     onPressed: p.exporting || p.filas.isEmpty ? null : () => _exportar(context),
                   ),
+                  if (despachosConReportes(session))
+                    AppSpeedDialAction(
+                      label: 'Reportes',
+                      icon: Icons.bar_chart_outlined,
+                      color: const Color(0xFF7C3AED),
+                      onPressed: () => showDespachoReportes(context),
+                    ),
+                  if (despachosConAjustes(session))
+                    AppSpeedDialAction(
+                      label: 'Ajustes',
+                      icon: Icons.settings_outlined,
+                      color: const Color(0xFF475569),
+                      onPressed: () => showDespachoAgencias(context),
+                    ),
                 ],
               ),
             ),
@@ -252,20 +217,34 @@ class _DespachosTab extends StatelessWidget {
   }
 
   Widget _lista(BuildContext context, DespachosProvider p) {
+    final estados = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _EstadosTiles(provider: p),
+        _ChipsVista(provider: p),
+      ],
+    );
     final data = p.data;
     if (data == null) {
-      if (p.error != null) {
-        return AppEmptyState(
-          icon: Icons.cloud_off_outlined,
-          title: 'No se pudieron cargar los despachos',
-          message: p.error,
-          action: AppButton(label: 'Reintentar', icon: Icons.refresh, onPressed: p.refresh),
-        );
-      }
-      return const AppSkeletonList();
+      return Column(
+        children: [
+          estados,
+          Expanded(
+            child: p.error != null
+                ? AppEmptyState(
+                    icon: Icons.cloud_off_outlined,
+                    title: 'No se pudieron cargar los despachos',
+                    message: p.error,
+                    action: AppButton(label: 'Reintentar', icon: Icons.refresh, onPressed: p.refresh),
+                  )
+                : const AppSkeletonList(),
+          ),
+        ],
+      );
     }
     final filas = p.filas;
     return AppCardList<FilaDespacho>(
+      header: estados,
       items: filas,
       emptyIcon: Icons.local_shipping_outlined,
       emptyTitle: p.conIncidencias
@@ -499,7 +478,8 @@ class EstadoDespachoBadge extends StatelessWidget {
 /// comercial (el vendedor) con el ícono de persona y su nombre e inicial del apellido (no para el chofer), y a la
 /// derecha la modalidad y el destino; bultos, responsable y "Por cobrar" (al filtrar En camino o Entregados, y siempre
 /// para el chofer). Abajo, la orden de despacho (D001), el estado (en "Todos"), ⚠ incidencias y "Devuelto", y el
-/// botón de lo que toca: Completar datos, Preparar, Continuar, Resolver o Ver detalle. Sin "Ver documento".
+/// botón de lo que toca: Completar datos, Preparar, Continuar, Resolver o Ver detalle. El número del documento abre la
+/// venta (como en la web, menos para el chofer, el auxiliar y el jefe de almacén).
 class _DespachoCard extends StatelessWidget {
   final FilaDespacho fila;
   final ListaDespachos lista;
@@ -680,12 +660,14 @@ class _DespachoCard extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        f.documento,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-                      ),
+                      child: lista.puedeAbrir
+                          ? _DocumentoVenta(saleId: f.saleId, documento: f.documento)
+                          : Text(
+                              f.documento,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                            ),
                     ),
                     if (f.fecha != null) Text(_fecha.format(f.fecha!), style: tenue),
                     PopupMenuButton<String>(
@@ -719,20 +701,33 @@ class _DespachoCard extends StatelessWidget {
                                 Icon(Icons.person_outline, size: 17, color: scheme.onSurfaceVariant),
                                 const SizedBox(width: 4),
                                 Expanded(
+                                  flex: 2,
                                   child: Text(ejecutivo, maxLines: 1, overflow: TextOverflow.ellipsis, style: tenue),
                                 ),
-                              ] else
-                                const Spacer(),
-                              if (modalidad.isNotEmpty) ...[
-                                const SizedBox(width: 8),
-                                if (f.modalidad != null) ...[
-                                  Icon(f.modalidad!.icono, size: 17, color: scheme.onSurfaceVariant),
-                                  const SizedBox(width: 4),
-                                ],
-                                Flexible(
-                                  child: Text(modalidad, maxLines: 1, overflow: TextOverflow.ellipsis, style: tenue),
-                                ),
                               ],
+                              // El carrito y la modalidad, pegados al borde derecho (pedido del cliente).
+                              if (modalidad.isNotEmpty)
+                                Expanded(
+                                  flex: 3,
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: [
+                                      const SizedBox(width: 8),
+                                      if (f.modalidad != null) ...[
+                                        Icon(f.modalidad!.icono, size: 17, color: scheme.onSurfaceVariant),
+                                        const SizedBox(width: 4),
+                                      ],
+                                      Flexible(
+                                        child: Text(
+                                          modalidad,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: tenue,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                             ],
                           ),
                         ),
@@ -819,6 +814,53 @@ class _DespachoCard extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// El número del documento como enlace: abre la venta (nota de venta, factura o boleta).
+class _DocumentoVenta extends StatefulWidget {
+  final int saleId;
+  final String documento;
+  const _DocumentoVenta({required this.saleId, required this.documento});
+
+  @override
+  State<_DocumentoVenta> createState() => _DocumentoVentaState();
+}
+
+class _DocumentoVentaState extends State<_DocumentoVenta> {
+  bool _abriendo = false;
+
+  /// Los toques repetidos mientras carga no abren dos veces (ni caen en la tarjeta).
+  Future<void> _abrir() async {
+    if (_abriendo) return;
+    _abriendo = true;
+    await abrirDocumentoDespacho(context, saleId: widget.saleId);
+    _abriendo = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.brightness == Brightness.dark ? const Color(0xFF7DD3FC) : const Color(0xFF0284C7);
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Tooltip(
+        message: 'Ver documento',
+        child: InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: _abrir,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              widget.documento,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, color: color),
             ),
           ),
         ),

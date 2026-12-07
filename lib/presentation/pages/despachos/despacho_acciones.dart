@@ -2,11 +2,32 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/errors/failures.dart';
 import '../../../domain/entities/despacho_entity.dart';
 import '../../../domain/repositories/despacho_repository.dart';
 import '../../components/components.dart';
+import '../../providers/auth_provider.dart';
 import '../../utils/success_snack.dart';
+import '../receipt_page.dart';
 import 'despacho_incidencia_sheet.dart' show DespachoCampoTexto;
+
+/// Abre el documento de la venta (nota de venta, factura o boleta) como en Documentos. El servidor decide quién puede:
+/// no el chofer, el auxiliar ni el jefe de almacén.
+Future<void> abrirDocumentoDespacho(BuildContext context, {required int saleId}) async {
+  final navigator = Navigator.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+  final auth = context.read<AuthProvider>();
+  final result = await context.read<DespachoRepository>().getDocumento(saleId: saleId);
+  if (!context.mounted) return;
+  if (result.isLeft) {
+    if (result.left is AuthenticationFailure) auth.checkAuthStatus();
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(result.left.message)));
+    return;
+  }
+  await navigator.push(MaterialPageRoute<void>(builder: (_) => ReceiptPage(document: result.right)));
+}
 
 /// Un pedido en camino que no se pudo entregar vuelve a Listo para salir de nuevo, con otro chofer o el mismo. Lo
 /// verificado y el embalaje se mantienen. Devuelve `true` si regresó.

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../domain/entities/despacho_reporte_entity.dart';
 import '../../components/components.dart';
+import 'despacho_agencia_registro.dart' show DespachoEncabezadoVolver;
 import 'despacho_reporte_incidencias.dart';
 import 'despacho_reporte_productividad.dart';
 import 'despacho_reporte_resumen.dart';
@@ -31,10 +32,25 @@ enum _Atajo {
 /// El primer mes que se ofrece al elegir el rango (la web no pone límite hacia atrás).
 final _primerMes = DateTime(2020, 1);
 
-/// Cuerpo de la pestaña "Reportes" de la Gestión de despachos (pedido del cliente, "reporte despacho"; la web es
+/// Los reportes en una pantalla completa con su encabezado y la flecha para volver ("Acciones" de Despachos).
+Future<void> showDespachoReportes(BuildContext context) => Navigator.of(context).push(
+  MaterialPageRoute<void>(
+    builder: (_) => const Scaffold(
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DespachoEncabezadoVolver(titulo: 'Reportes de despacho', subtitulo: 'Resumen, productividad e incidencias'),
+          Expanded(child: SafeArea(top: false, child: DespachoReportesView())),
+        ],
+      ),
+    ),
+  ),
+);
+
+/// Cuerpo de los reportes de la Gestión de despachos (pedido del cliente, "reporte despacho"; la web es
 /// `reporte-despachos.tsx`): Resumen, Productividad e Incidencias, con el periodo (por meses) y la persona arriba,
 /// compartidos por las tres. La persona no aplica a Incidencias (como en la web). No lleva encabezado de página: lo
-/// pone la pantalla de Despachos, con su barra de pestañas.
+/// pone [showDespachoReportes].
 class DespachoReportesView extends StatefulWidget {
   const DespachoReportesView({super.key});
 

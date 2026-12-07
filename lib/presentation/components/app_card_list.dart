@@ -30,6 +30,9 @@ class AppCardList<T> extends StatefulWidget {
   /// Para usarla dentro de otro scroll.
   final bool shrinkWrap;
 
+  /// Va sobre las tarjetas, a todo el ancho, y se desliza con ellas (no se combina con [shrinkWrap]).
+  final Widget? header;
+
   const AppCardList({
     super.key,
     required this.items,
@@ -43,6 +46,7 @@ class AppCardList<T> extends StatefulWidget {
     this.loadingMore = false,
     this.bottomPadding = 16,
     this.shrinkWrap = false,
+    this.header,
   });
 
   @override
@@ -74,51 +78,73 @@ class _AppCardListState<T> extends State<AppCardList<T>> {
     final items = widget.items;
     final loadingMore = widget.loadingMore;
     final shrinkWrap = widget.shrinkWrap;
-    if (items.isEmpty) {
-      return AppEmptyState(
-        icon: widget.emptyIcon,
-        title: widget.emptyTitle,
-        message: widget.emptyMessage,
+    final header = widget.header;
+    final empty = AppEmptyState(
+      icon: widget.emptyIcon,
+      title: widget.emptyTitle,
+      message: widget.emptyMessage,
+    );
+    if (items.isEmpty && header == null) return empty;
+
+    final count = items.length + (loadingMore ? 1 : 0);
+    Widget item(BuildContext context, int i) {
+      if (i >= items.length) {
+        return const Padding(
+          padding: EdgeInsets.symmetric(vertical: 8),
+          child: Center(
+            child: SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            ),
+          ),
+        );
+      }
+      final card = widget.itemBuilder(
+        context,
+        items[i],
+        widget.startNumber + i,
+      );
+      // Solo las primeras tarjetas entran escalonadas; el resto aparece normal.
+      if (i >= _staggerLimit) return card;
+      return _Staggered(
+        key: ValueKey((_generation, i)),
+        index: i,
+        entered: _entered,
+        child: card,
       );
     }
 
-    final count = items.length + (loadingMore ? 1 : 0);
-    final list = ListView.separated(
-      shrinkWrap: shrinkWrap,
-      physics: shrinkWrap
-          ? const NeverScrollableScrollPhysics()
-          : const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(16, 16, 16, widget.bottomPadding),
-      itemCount: count,
-      separatorBuilder: (_, _) => const SizedBox(height: 12),
-      itemBuilder: (context, i) {
-        if (i >= items.length) {
-          return const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
-            child: Center(
-              child: SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(strokeWidth: 2.5),
-              ),
-            ),
+    Widget separator(BuildContext _, int _) => const SizedBox(height: 12);
+    final padding = EdgeInsets.fromLTRB(16, 16, 16, widget.bottomPadding);
+    final Widget list = header == null
+        ? ListView.separated(
+            shrinkWrap: shrinkWrap,
+            physics: shrinkWrap
+                ? const NeverScrollableScrollPhysics()
+                : const AlwaysScrollableScrollPhysics(),
+            padding: padding,
+            itemCount: count,
+            separatorBuilder: separator,
+            itemBuilder: item,
+          )
+        : CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(child: header),
+              if (items.isEmpty)
+                SliverToBoxAdapter(child: empty)
+              else
+                SliverPadding(
+                  padding: padding,
+                  sliver: SliverList.separated(
+                    itemCount: count,
+                    separatorBuilder: separator,
+                    itemBuilder: item,
+                  ),
+                ),
+            ],
           );
-        }
-        final card = widget.itemBuilder(
-          context,
-          items[i],
-          widget.startNumber + i,
-        );
-        // Solo las primeras tarjetas entran escalonadas; el resto aparece normal.
-        if (i >= _staggerLimit) return card;
-        return _Staggered(
-          key: ValueKey((_generation, i)),
-          index: i,
-          entered: _entered,
-          child: card,
-        );
-      },
-    );
 
     Widget result = list;
     if (widget.onLoadMore != null) {

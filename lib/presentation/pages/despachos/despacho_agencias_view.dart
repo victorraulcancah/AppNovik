@@ -7,25 +7,12 @@ import '../../components/components.dart';
 import 'despacho_agencia_registro.dart';
 import 'despacho_reporte_widgets.dart' show DespachoAncho, DespachoPildora, avisar, revisarSesion;
 
-/// Cuerpo de la pestaña "Ajustes" de la Gestión de despachos (pedido del cliente; la web es `modal-agencias.tsx`): las
-/// agencias de transporte con sus sedes de origen y de destino y si están activas. Las inactivas no se ofrecen al
-/// confirmar un despacho. "Nueva agencia", editar y tocar una agencia abren el registro (datos generales, puntos de
-/// envío y puntos de recojo). No lleva encabezado de página: lo pone la pantalla de Despachos.
-class DespachoAgenciasView extends StatefulWidget {
-  const DespachoAgenciasView({super.key});
-
-  @override
-  State<DespachoAgenciasView> createState() => _DespachoAgenciasViewState();
-}
-
-class _DespachoAgenciasViewState extends State<DespachoAgenciasView> {
-  @override
-  Widget build(BuildContext context) => const _GestionAgencias(titulo: true);
-}
-
-/// Las agencias en una pantalla completa con su encabezado y la flecha para volver: desde la Información de
-/// despacho, para agregar una agencia (o una sede) sin salir del despacho. Al volver, quien la abrió recarga sus
-/// agencias.
+/// Los Ajustes de la Gestión de despachos (pedido del cliente; la web es `modal-agencias.tsx`): las agencias de
+/// transporte con sus sedes de origen y de destino y si están activas, en una pantalla completa con su encabezado y la
+/// flecha para volver. Las inactivas no se ofrecen al confirmar un despacho. "Nueva agencia", editar y tocar una
+/// agencia abren el registro (datos generales, puntos de envío y puntos de recojo). Se abre desde "Acciones" de
+/// Despachos y desde la Información de despacho (para agregar una agencia sin salir); al volver, quien la abrió
+/// recarga sus agencias.
 Future<void> showDespachoAgencias(BuildContext context) => Navigator.of(context).push(
   MaterialPageRoute<void>(
     builder: (_) => const Scaffold(
@@ -33,18 +20,16 @@ Future<void> showDespachoAgencias(BuildContext context) => Navigator.of(context)
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           DespachoEncabezadoVolver(titulo: 'Agencias de transporte', subtitulo: 'Sus puntos de envío y de recojo'),
-          Expanded(child: _GestionAgencias(titulo: false)),
+          Expanded(child: SafeArea(top: false, child: _GestionAgencias())),
         ],
       ),
     ),
   ),
 );
 
-/// La lista de agencias con su buscador. Con [titulo], arriba va "Agencias de transporte" (en la pestaña Ajustes); en
-/// la pantalla completa ya lo dice el encabezado.
+/// La lista de agencias con su buscador.
 class _GestionAgencias extends StatefulWidget {
-  final bool titulo;
-  const _GestionAgencias({required this.titulo});
+  const _GestionAgencias();
 
   @override
   State<_GestionAgencias> createState() => _GestionAgenciasState();
@@ -147,8 +132,6 @@ class _GestionAgenciasState extends State<_GestionAgencias> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final agencias = _agencias;
     final texto = _texto.trim().toLowerCase();
     final lista = [
@@ -164,26 +147,10 @@ class _GestionAgenciasState extends State<_GestionAgencias> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                Expanded(
-                  child: widget.titulo
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Agencias de transporte',
-                              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
-                            ),
-                            Text(
-                              agencias == null ? 'Cargando…' : '${agencias.length} agencias',
-                              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                            ),
-                          ],
-                        )
-                      : const SizedBox.shrink(),
-                ),
                 FilledButton.icon(
-                  // El tema estira los botones rellenos a todo el ancho: aquí va al lado del título.
+                  // El tema estira los botones rellenos a todo el ancho: aquí va solo, a la derecha.
                   style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
                   onPressed: () => _registro(),
                   icon: const Icon(Icons.add),

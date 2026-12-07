@@ -4,7 +4,9 @@ import 'package:http/http.dart' as http;
 import '../../core/constants/api_constants.dart';
 import '../../core/network/api_request.dart';
 import '../../domain/entities/despacho_entity.dart';
+import '../../domain/entities/document_entity.dart';
 import '../models/despacho_model.dart';
+import '../models/document_model.dart';
 
 /// La lista de la Gestión de despachos y las acciones del ⋮ de cada pedido (incidencias, regresar a Listo, devolver
 /// para corrección) y la orden de despacho. Ver `GestionDespachosController` e `IncidenciasDespachoController`.
@@ -34,6 +36,9 @@ abstract class DespachoRemoteDataSource {
 
   /// PDF de la orden de despacho (D001-0001).
   Future<Uint8List> ordenPdf(String token, {required int saleId});
+
+  /// La venta del pedido (los datos de `GET /ventas/{id}`, validando el rol).
+  Future<DocumentEntity> getDocumento(String token, {required int saleId});
 }
 
 class DespachoRemoteDataSourceImpl implements DespachoRemoteDataSource {
@@ -128,4 +133,16 @@ class DespachoRemoteDataSourceImpl implements DespachoRemoteDataSource {
   Future<Uint8List> ordenPdf(String token, {required int saleId}) => sendApiBytes(
         () => client.get(_uri('$_base/$saleId/orden-pdf'), headers: ApiConstants.authHeaders(token)),
       );
+
+  @override
+  Future<DocumentEntity> getDocumento(String token, {required int saleId}) async {
+    final body = await sendApiRequest(
+      () => client.get(_uri('$_base/$saleId/documento'), headers: ApiConstants.authHeaders(token)),
+      retry: true,
+    );
+    final json = (body as Map).cast<String, dynamic>();
+    // Como `GET /ventas/{id}`: la venta suelta o dentro de `data`.
+    final data = json['data'];
+    return documentFromJson(data is Map ? data.cast<String, dynamic>() : json, DocumentKind.venta);
+  }
 }

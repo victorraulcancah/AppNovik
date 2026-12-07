@@ -5,9 +5,8 @@ import '../../../domain/entities/despacho_entity.dart';
 import '../../../domain/entities/despacho_reporte_entity.dart';
 import '../../../domain/repositories/despacho_reporte_repository.dart';
 import '../../components/components.dart';
-import '../../providers/reports_provider.dart';
 import '../../widgets/report_rankings.dart' show RankingBar;
-import '../receipt_page.dart';
+import 'despacho_acciones.dart' show abrirDocumentoDespacho;
 import 'despacho_reporte_widgets.dart';
 
 /// Filtro de la lista de pedidos por la tarjeta "Pedidos retrasados".
@@ -92,13 +91,9 @@ class _DespachoReporteResumenState extends State<DespachoReporteResumen> {
   /// El documento de la venta, como en Documentos (solo si el servidor lo permite: no almacén ni chofer).
   Future<void> _abrirDocumento(PedidoReporte p) async {
     if (_abriendo != null) return;
-    final navigator = Navigator.of(context);
     setState(() => _abriendo = p.saleId);
-    final result = await context.read<ReportsProvider>().loadSale(p.saleId);
-    if (!mounted) return;
-    setState(() => _abriendo = null);
-    if (result.isLeft) return avisar(context, result.left.message);
-    await navigator.push(MaterialPageRoute<void>(builder: (_) => ReceiptPage(document: result.right)));
+    await abrirDocumentoDespacho(context, saleId: p.saleId);
+    if (mounted) setState(() => _abriendo = null);
   }
 
   void _filtrar(Object? filtro) => setState(() {

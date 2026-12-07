@@ -20,7 +20,7 @@ enum _Guardado { si, guardando, no }
 
 /// Paso 2 de almacén, embalaje y documentación (pedido del cliente): lo que registró el vendedor, la cantidad de
 /// bultos, el peso total (calculado con los productos; se puede corregir), la guía de remisión si lleva y las
-/// etiquetas, una por bulto. Todo se guarda solo. Con "Continuar" el pedido queda Listo; desde ahí, la salida
+/// etiquetas, una por bulto. Todo se guarda solo. Con "Finalizar preparación" el pedido queda Listo; desde ahí, la salida
 /// (En camino) y la entrega, con el historial de pasos y la firma de quien recibió.
 class DespachoEmbalajeView extends StatefulWidget {
   final int saleId;
@@ -57,7 +57,6 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
   final _bultos = TextEditingController();
   final _peso = TextEditingController();
   final _pesoFoco = FocusNode();
-  bool _editandoPeso = false;
 
   /// Peso escrito a mano; `null` usa el calculado.
   double? _pesoManual;
@@ -71,6 +70,7 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
   String _ultimo = '';
   bool _cargado = false;
   bool _enviando = false;
+  bool _verSeguimiento = false;
   bool _abriendoGuia = false;
 
   /// El PDF de la guía ya descargado (para imprimir o compartir sin volver a pedirlo).
@@ -92,7 +92,8 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
     super.initState();
     _repo = context.read<DespachoAlmacenRepository>();
     _pesoFoco.addListener(() {
-      if (!_pesoFoco.hasFocus && _editandoPeso) setState(() => _editandoPeso = false);
+      // Si lo dejó vacío, vuelve a verse el calculado.
+      if (!_pesoFoco.hasFocus && _pesoManual == null) _mostrarPeso();
     });
     _cargar();
   }
@@ -126,6 +127,7 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
         _bultos.text = d.bultos?.toString() ?? '';
         _pesoManual = d.pesoManual ? d.peso : null;
         _conGuia = d.conGuia;
+        _mostrarPeso();
         _ultimo = _valores;
         _cargado = true;
       }
@@ -289,11 +291,10 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
     }
   }
 
-  void _editarPeso(DespachoEmbalaje d) {
-    final valor = _pesoManual ?? d.pesoCalculado;
+  /// El campo del peso muestra el escrito a mano o, sin él, el calculado con los productos.
+  void _mostrarPeso() {
+    final valor = _pesoManual ?? _data?.pesoCalculado ?? 0;
     _peso.text = valor > 0 ? NumberFormat('0.##', 'en_US').format(valor) : '';
-    setState(() => _editandoPeso = true);
-    _pesoFoco.requestFocus();
   }
 
   @override
@@ -386,101 +387,20 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
                   const SizedBox(height: 12),
                 ],
                 _DatosDelVendedor(d: d.detalle),
-                const AppSectionTitle('Información de embalaje'),
-                LayoutBuilder(
-                  builder: (context, box) {
-                    final bultos = _CajaDato(
-                      icono: Icons.inventory_2_outlined,
-                      titulo: 'Cantidad de bultos',
-                      pie: d.editaBultos ? 'Entre 1 y 999' : null,
-                      child: TextField(
-                        controller: _bultos,
-                        enabled: d.editaBultos,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
-                        onChanged: (_) => _alCambiar(),
-                        decoration: const InputDecoration(hintText: 'Ej. 4', isDense: true),
-                      ),
-                    );
-                    final peso = _cajaPeso(context, d);
-                    // Lado a lado si hay ancho; en un celular angosto o con letra grande, uno bajo otro.
-                    if (box.maxWidth < 440) {
-                      return Column(children: [bultos, const SizedBox(height: 12), peso]);
-                    }
-                    return IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(child: bultos),
-                          const SizedBox(width: 12),
-                          Expanded(child: peso),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-                if (d.editaBultos) _estadoGuardado(context),
-                const SizedBox(height: 8),
-                _Fila(
-                  icono: Icons.description_outlined,
-                  titulo: 'Guía de remisión',
-                  detalle: d.guia != null
-                      ? '${d.guia!.numero} registrada'
-                      : _conGuia
-                      ? 'Pendiente de registro'
-                      : 'Sin guía',
-                  acciones: [
-                    if (d.guia != null) ...[
-                      Builder(
-                        builder: (boton) => OutlinedButton.icon(
-                          onPressed: _cargandoGuiaPdf ? null : () => _guiaPdf(boton, d.guia!, compartir: false),
-                          icon: const Icon(Icons.print_outlined, size: 18),
-                          label: const Text('Imprimir'),
-                        ),
-                      ),
-                      Builder(
-                        builder: (boton) => OutlinedButton.icon(
-                          onPressed: _cargandoGuiaPdf ? null : () => _guiaPdf(boton, d.guia!, compartir: true),
-                          icon: const Icon(Icons.share_outlined, size: 18),
-                          label: const Text('Compartir'),
-                        ),
-                      ),
-                    ] else ...[
-                      if (_conGuia && d.editable)
-                        FilledButton.tonalIcon(
-                          onPressed: _abriendoGuia ? null : _registrarGuia,
-                          icon: _abriendoGuia
-                              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                              : const Icon(Icons.add, size: 18),
-                          label: const Text('Registrar guía'),
-                        ),
-                      _Casilla(
-                        valor: _conGuia,
-                        habilitada: d.editable,
-                        texto: 'Con guía',
-                        onChanged: (v) {
-                          _conGuia = v;
-                          _alCambiar();
-                        },
-                      ),
-                    ],
-                  ],
-                ),
-                _Fila(
-                  icono: Icons.sell_outlined,
-                  titulo: 'Etiquetas de despacho',
-                  detalle: n > 0 ? '$n etiqueta${n == 1 ? '' : 's'} · Una por bulto' : 'Escribe la cantidad de bultos',
-                  acciones: [
-                    OutlinedButton.icon(
-                      onPressed: n > 0 && _guardado != _Guardado.no ? () => _verEtiquetas(d) : null,
-                      icon: const Icon(Icons.print_outlined, size: 18),
-                      label: const Text('Ver etiquetas'),
-                    ),
-                  ],
-                ),
+                // Embalaje, guía y etiquetas (diseño del cliente).
+                const SizedBox(height: 16),
+                Text('Embalaje', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 12),
+                _bultosYPeso(context, d),
+                _notaPeso(context, d),
+                const Divider(height: 24),
+                _guiaRemision(context, d),
+                const Divider(height: 24),
+                _etiquetas(context, d, n),
+                const SizedBox(height: 4),
                 if (d.historial.isNotEmpty) ...[
-                  const AppSectionTitle('Seguimiento'),
-                  DespachoHistorialView(pasos: d.historial),
+                  const Divider(height: 24),
+                  ..._seguimiento(context, d),
                   // Entregado: el recuadro de la firma siempre, aunque no se haya firmado (video "fecha de entrega": que se
                   // vea dónde queda la firma).
                   if (d.estado == EstadoDespacho.entregado) ...[
@@ -497,13 +417,13 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
             ),
           ),
         ),
+        if (d.editaBultos) _estadoGuardado(context),
         if (d.editable)
           DespachoPie(
             secundario: 'Guardar y salir',
-            iconoSecundario: Icons.arrow_back,
             onSecundario: _guardarYSalir,
-            principal: 'Continuar',
-            iconoPrincipal: Icons.arrow_forward,
+            principal: 'Finalizar preparación',
+            iconoPrincipal: Icons.check,
             onPrincipal: n > 0 && _guardado != _Guardado.no && d.incidenciasAbiertas == 0 ? _continuar : null,
             cargando: _enviando,
           )
@@ -526,25 +446,56 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
     );
   }
 
-  /// "Guardando…", "No se pudo guardar" o "Guardado automático", siempre en una línea del mismo alto.
+  /// "Seguimiento" cerrado: los pasos se ven al tocar la flecha (pedido del cliente).
+  List<Widget> _seguimiento(BuildContext context, DespachoEmbalaje d) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return [
+      Semantics(
+        button: true,
+        expanded: _verSeguimiento,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => setState(() => _verSeguimiento = !_verSeguimiento),
+          child: SizedBox(
+            height: 48,
+            child: Row(
+              children: [
+                Icon(Icons.history, size: 22, color: scheme.onSurfaceVariant),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text('Seguimiento', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                ),
+                Icon(_verSeguimiento ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down),
+              ],
+            ),
+          ),
+        ),
+      ),
+      if (_verSeguimiento) ...[const SizedBox(height: 4), DespachoHistorialView(pasos: d.historial)],
+    ];
+  }
+
+  /// El guardado automático, fijo sobre los botones: siempre a la vista y del mismo alto.
   Widget _estadoGuardado(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final (icono, texto, color) = switch (_guardado) {
       _Guardado.guardando => (null, 'Guardando…', scheme.onSurfaceVariant),
       _Guardado.no => (Icons.error_outline, _errorGuardado ?? 'No se pudo guardar', scheme.error),
-      _Guardado.si => (Icons.check_circle_outline, 'Guardado automático', despachoVerde(context)),
+      _Guardado.si => (Icons.check_circle_outline, 'Guardado automático', scheme.onSurfaceVariant),
     };
     return SizedBox(
       height: 32,
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           if (icono == null)
             const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
           else
-            Icon(icono, size: 16, color: color),
+            Icon(icono, size: 16, color: _guardado == _Guardado.si ? despachoVerde(context) : color),
           const SizedBox(width: 6),
-          Expanded(
+          Flexible(
             child: Text(
               texto,
               maxLines: 1,
@@ -557,206 +508,299 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
     );
   }
 
-  Widget _cajaPeso(BuildContext context, DespachoEmbalaje d) {
+  /// Los campos en forma de píldora, blancos y con borde.
+  InputDecoration _pildora(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    OutlineInputBorder borde(Color color, [double ancho = 1]) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(999),
+      borderSide: BorderSide(color: color, width: ancho),
+    );
+    return InputDecoration(
+      hintText: 'Ingresar',
+      isDense: true,
+      fillColor: scheme.surfaceContainerLowest,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      enabledBorder: borde(scheme.outlineVariant),
+      disabledBorder: borde(scheme.outlineVariant),
+      focusedBorder: borde(scheme.primary, 1.6),
+    );
+  }
+
+  /// Una tarjeta de dato: ícono y título (en una línea; se achica si no entra) sobre su campo.
+  Widget _tarjeta(BuildContext context, IconData icono, String titulo, Widget campo) {
     final theme = Theme.of(context);
-    final mostrado = _pesoManual ?? d.pesoCalculado;
-    final pie = _pesoManual != null
-        ? 'Ingresado a mano'
+    final scheme = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+      decoration: BoxDecoration(
+        border: Border.all(color: scheme.outlineVariant),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(icono, size: 20, color: scheme.onSurfaceVariant),
+              const SizedBox(width: 6),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    titulo,
+                    maxLines: 1,
+                    style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          campo,
+        ],
+      ),
+    );
+  }
+
+  /// Cantidad de bultos y peso total, lado a lado.
+  Widget _bultosYPeso(BuildContext context, DespachoEmbalaje d) => Row(
+    children: [
+      Expanded(
+        child: _tarjeta(
+          context,
+          Icons.inventory_2_outlined,
+          'Cantidad de bultos',
+          TextField(
+            key: const Key('bultos'),
+            controller: _bultos,
+            enabled: d.editaBultos,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
+            onChanged: (_) => _alCambiar(),
+            decoration: _pildora(context),
+          ),
+        ),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        child: _tarjeta(
+          context,
+          Icons.scale_outlined,
+          'Peso total (kg)',
+          TextField(
+            key: const Key('peso'),
+            controller: _peso,
+            focusNode: _pesoFoco,
+            enabled: d.editaBultos,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d{0,5}(\.\d{0,2})?'))],
+            onChanged: (t) {
+              _pesoManual = double.tryParse(t.trim());
+              _alCambiar();
+            },
+            decoration: _pildora(context),
+          ),
+        ),
+      ),
+    ],
+  );
+
+  /// De dónde sale el peso; con uno escrito a mano se puede volver al calculado. Siempre del mismo alto.
+  Widget _notaPeso(BuildContext context, DespachoEmbalaje d) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final texto = _pesoManual != null
+        ? 'Peso ingresado a mano.'
         : d.pesoCalculado > 0
-        ? 'Calculado automáticamente'
-        : 'Los productos no tienen peso registrado';
-    return _CajaDato(
-      icono: Icons.scale_outlined,
-      titulo: 'Peso total',
-      accion: d.editaBultos && !_editandoPeso
-          ? IconButton(
-              tooltip: 'Corregir el peso',
-              visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.edit_outlined, size: 18),
-              onPressed: () => _editarPeso(d),
-            )
-          : null,
-      pie: pie,
-      pieAccion: _pesoManual != null && d.editaBultos
-          ? TextButton(
+        ? 'Peso calculado automáticamente.'
+        : 'Peso no registrado. Ingresar manualmente.';
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44),
+      child: Row(
+        children: [
+          Icon(Icons.info_outline, size: 18, color: scheme.onSurfaceVariant),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(texto, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+          ),
+          if (_pesoManual != null && d.pesoCalculado > 0 && d.editaBultos)
+            TextButton(
               style: TextButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 minimumSize: const Size(0, 32),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
               onPressed: () {
+                _pesoFoco.unfocus();
                 _pesoManual = null;
-                setState(() => _editandoPeso = false);
+                _mostrarPeso();
                 _alCambiar();
               },
               child: const Text('Usar calculado'),
-            )
-          : null,
-      // El dato y el campo miden lo mismo: al corregir el peso la caja no cambia de alto.
-      child: SizedBox(
-        height: 48,
-        child: _editandoPeso
-            ? TextField(
-                controller: _peso,
-                focusNode: _pesoFoco,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d{0,5}(\.\d{0,2})?'))],
-                onChanged: (t) {
-                  _pesoManual = double.tryParse(t.trim());
-                  _alCambiar();
-                },
-                onSubmitted: (_) => setState(() => _editandoPeso = false),
-                decoration: const InputDecoration(suffixText: 'kg', isDense: true),
-              )
-            : Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  mostrado > 0 ? despachoKg(mostrado) : '—',
-                  style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
-                ),
-              ),
-      ),
-    );
-  }
-}
-
-/// Recuadro de un dato del embalaje (bultos, peso): título con ícono, el dato o su campo y una nota debajo.
-class _CajaDato extends StatelessWidget {
-  final IconData icono;
-  final String titulo;
-  final Widget child;
-  final Widget? accion;
-  final String? pie;
-  final Widget? pieAccion;
-
-  const _CajaDato({
-    required this.icono,
-    required this.titulo,
-    required this.child,
-    this.accion,
-    this.pie,
-    this.pieAccion,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(12, 8, 8, 10),
-      decoration: BoxDecoration(
-        border: Border.all(color: scheme.outlineVariant),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            height: 40,
-            child: Row(
-              children: [
-                Icon(icono, size: 18, color: despachoTextoDe(context, const Color(0xFF0284C7))),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(titulo, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
-                ),
-                ?accion,
-              ],
-            ),
-          ),
-          child,
-          if (pie != null || pieAccion != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (pie != null)
-                    Text(pie!, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
-                  ?pieAccion,
-                ],
-              ),
             ),
         ],
       ),
     );
   }
-}
 
-/// Fila de la guía y de las etiquetas: ícono, título y detalle, y debajo sus acciones (en el celular no caben al
-/// lado).
-class _Fila extends StatelessWidget {
-  final IconData icono;
-  final String titulo;
-  final String detalle;
-  final List<Widget> acciones;
-
-  const _Fila({required this.icono, required this.titulo, required this.detalle, required this.acciones});
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _encabezado(BuildContext context, IconData icono, String titulo, [String? detalle]) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    return Row(
+      children: [
+        Icon(icono, size: 22, color: scheme.onSurfaceVariant),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icono, size: 20, color: despachoTextoDe(context, const Color(0xFF0284C7))),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(titulo, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
-                    Text(detalle, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
-                  ],
-                ),
+              // En una línea: en un teléfono angosto se achica en vez de partirse.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(titulo, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
               ),
+              if (detalle != null)
+                Text(detalle, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
             ],
           ),
-          if (acciones.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(left: 30, top: 8),
-              child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: acciones),
-            ),
-        ],
-      ),
+        ),
+      ],
     );
   }
-}
 
-/// Casilla con su texto que se toca entera (48 px de alto).
-class _Casilla extends StatelessWidget {
-  final bool valor;
-  final bool habilitada;
-  final String texto;
-  final ValueChanged<bool> onChanged;
+  /// "Sin guía" o "Con guía" y, debajo, lo de la guía (su hueco está siempre, así nada se mueve al elegir).
+  Widget _guiaRemision(BuildContext context, DespachoEmbalaje d) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final guia = d.guia;
+    final conGuia = guia != null || _conGuia;
+    final elegible = d.editable && guia == null;
 
-  const _Casilla({required this.valor, required this.habilitada, required this.texto, required this.onChanged});
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: habilitada ? () => onChanged(!valor) : null,
-      child: Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Checkbox(value: valor, onChanged: habilitada ? (v) => onChanged(v ?? false) : null),
-            Text(texto),
-          ],
+    Widget opcion(String texto, bool valor) {
+      final elegida = conGuia == valor;
+      return Semantics(
+        selected: elegida,
+        button: true,
+        child: Material(
+          color: elegida ? scheme.surfaceContainerHighest : Colors.transparent,
+          shape: const StadiumBorder(),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: elegible && !elegida
+                ? () {
+                    _conGuia = valor;
+                    _alCambiar();
+                  }
+                : null,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
+              child: Text(
+                texto,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  fontWeight: elegida ? FontWeight.w600 : null,
+                  color: elegida ? scheme.onSurface : scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
         ),
-      ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _encabezado(context, Icons.description_outlined, 'Guía de remisión'),
+        const SizedBox(height: 10),
+        Row(children: [opcion('Sin guía', false), const SizedBox(width: 8), opcion('Con guía', true)]),
+        const SizedBox(height: 8),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: guia != null
+              ? Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text('${guia.numero} registrada', style: theme.textTheme.bodyMedium),
+                    Builder(
+                      builder: (boton) => OutlinedButton.icon(
+                        onPressed: _cargandoGuiaPdf ? null : () => _guiaPdf(boton, guia, compartir: false),
+                        icon: const Icon(Icons.print_outlined, size: 18),
+                        label: const Text('Imprimir'),
+                      ),
+                    ),
+                    Builder(
+                      builder: (boton) => OutlinedButton.icon(
+                        onPressed: _cargandoGuiaPdf ? null : () => _guiaPdf(boton, guia, compartir: true),
+                        icon: const Icon(Icons.share_outlined, size: 18),
+                        label: const Text('Compartir'),
+                      ),
+                    ),
+                  ],
+                )
+              : _conGuia
+              // En una sola línea: si pasara a dos, correría lo de abajo.
+              ? Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        'Pendiente de registro',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ),
+                    if (d.editable) ...[
+                      const SizedBox(width: 8),
+                      FilledButton.tonalIcon(
+                        style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+                        onPressed: _abriendoGuia ? null : _registrarGuia,
+                        icon: _abriendoGuia
+                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.add, size: 18),
+                        label: const Text('Registrar guía'),
+                      ),
+                    ],
+                  ],
+                )
+              : null,
+        ),
+      ],
+    );
+  }
+
+  /// Las etiquetas (una por bulto) con su botón a la derecha.
+  Widget _etiquetas(BuildContext context, DespachoEmbalaje d, int n) {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        Expanded(
+          child: _encabezado(
+            context,
+            Icons.sell_outlined,
+            'Etiquetas de despacho',
+            n > 0
+                ? '$n etiqueta${n == 1 ? '' : 's'} disponible${n == 1 ? '' : 's'}'
+                : 'Escribe la cantidad de bultos',
+          ),
+        ),
+        const SizedBox(width: 8),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 48),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            foregroundColor: scheme.onSurface,
+            side: BorderSide(color: scheme.outlineVariant),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+          onPressed: n > 0 && _guardado != _Guardado.no ? () => _verEtiquetas(d) : null,
+          icon: const Icon(Icons.print_outlined, size: 18),
+          label: const Text('Ver etiquetas'),
+        ),
+      ],
     );
   }
 }

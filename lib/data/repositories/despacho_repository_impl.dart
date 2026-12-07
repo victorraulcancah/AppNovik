@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import '../../core/errors/failures.dart';
 import '../../core/utils/either.dart';
 import '../../domain/entities/despacho_entity.dart';
+import '../../domain/entities/document_entity.dart';
 import '../../domain/repositories/despacho_repository.dart';
 import '../datasources/auth_local_datasource.dart';
 import '../datasources/despacho_remote_datasource.dart';
@@ -68,4 +69,8 @@ class DespachoRepositoryImpl with TokenGuard implements DespachoRepository {
   @override
   Future<Either<Failure, Uint8List>> ordenPdf({required int saleId}) =>
       withToken((token) => remoteDataSource.ordenPdf(token, saleId: saleId));
+
+  @override
+  Future<Either<Failure, DocumentEntity>> getDocumento({required int saleId}) =>
+      withToken((token) => remoteDataSource.getDocumento(token, saleId: saleId));
 }

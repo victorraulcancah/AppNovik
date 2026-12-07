@@ -1,0 +1,270 @@
+import 'package:app_novik/core/errors/failures.dart';
+import 'package:app_novik/core/utils/either.dart';
+import 'package:app_novik/data/models/despacho_info_model.dart';
+import 'package:app_novik/data/datasources/theme_local_datasource.dart';
+import 'package:app_novik/data/models/despacho_model.dart';
+import 'package:app_novik/domain/entities/company_entity.dart';
+import 'package:app_novik/domain/entities/despacho_agencia_entity.dart';
+import 'package:app_novik/domain/entities/despacho_entity.dart';
+import 'package:app_novik/domain/entities/despacho_info_entity.dart';
+import 'package:app_novik/domain/entities/document_entity.dart';
+import 'package:app_novik/domain/entities/despacho_reporte_entity.dart';
+import 'package:app_novik/domain/repositories/despacho_reporte_repository.dart';
+import 'package:app_novik/domain/entities/session_context_entity.dart';
+import 'package:app_novik/domain/entities/user_entity.dart';
+import 'package:app_novik/domain/repositories/auth_repository.dart';
+import 'package:app_novik/domain/repositories/despacho_agencia_repository.dart';
+import 'package:app_novik/domain/repositories/despacho_info_repository.dart';
+import 'package:app_novik/domain/repositories/despacho_repository.dart';
+import 'package:app_novik/domain/usecases/auth_usecases.dart';
+import 'package:app_novik/domain/usecases/despacho_usecases.dart';
+import 'package:app_novik/presentation/pages/despachos/despacho_info_sheet.dart';
+import 'package:app_novik/presentation/pages/despachos/despachos_page.dart';
+import 'package:app_novik/presentation/providers/auth_provider.dart';
+import 'package:app_novik/presentation/providers/despachos_provider.dart';
+import 'package:app_novik/presentation/providers/theme_provider.dart';
+import 'package:app_novik/theme/app_theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+
+class _Auth implements AuthRepository {
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+class _Theme implements ThemeLocalDataSource {
+  @override
+  dynamic noSuchMethod(Invocation i) => Future.value(null);
+}
+
+class _Repo implements DespachoRepository {
+  final ListaDespachos lista;
+  _Repo(this.lista);
+
+  /// Las ventas cuyo documento se pidió.
+  final pedidos = <int>[];
+  @override
+  Future<Either<Failure, DocumentEntity>> getDocumento({required int saleId}) async {
+    pedidos.add(saleId);
+    return Either.left(const ServerFailure('Tu rol no puede abrir el documento de venta'));
+  }
+
+  @override
+  Future<Either<Failure, ListaDespachos>> getLista({required String buscar, DateTime? desde, DateTime? hasta}) async =>
+      Either.right(lista);
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+class _Agencias implements DespachoAgenciaRepository {
+  @override
+  Future<Either<Failure, List<DespachoAgencia>>> getAgencias() async => Either.right(const []);
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+class _Reportes implements DespachoReporteRepository {
+  @override
+  Future<Either<Failure, ResumenDespachos>> getResumen({required PeriodoMeses periodo, int? personaId}) async =>
+      Either.left(const ServerFailure('Sin conexión'));
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+class _Info implements DespachoInfoRepository {
+  final InformacionDespacho info;
+  _Info(this.info);
+  @override
+  Future<Either<Failure, InformacionDespacho>> getInformacion(int saleId) async => Either.right(info);
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+AuthProvider _auth(String rol) {
+  final repo = _Auth();
+  return AuthProvider(
+    loginUseCase: LoginUseCase(repository: repo),
+    logoutUseCase: LogoutUseCase(repository: repo),
+    getSessionContextUseCase: GetSessionContextUseCase(repository: repo),
+    getSavedCredentialsUseCase: GetSavedCredentialsUseCase(repository: repo),
+    saveCredentialsUseCase: SaveCredentialsUseCase(repository: repo),
+    clearSavedCredentialsUseCase: ClearSavedCredentialsUseCase(repository: repo),
+  )..session = SessionContextEntity(
+      user: const UserEntity(id: 9, name: 'Ana', usuario: 'ana'),
+      company: const CompanyEntity(id: 7, razonSocial: 'ACME'),
+      modules: const [],
+      permissions: const {},
+      roles: [rol],
+      warehouses: const [],
+    );
+}
+
+ListaDespachos _lista(int pedidos, {bool puedeAbrir = true}) => listaDespachosFromJson({
+  'puedeAbrir': puedeAbrir,
+  'puedePreparar': true,
+  'filas': [
+    for (var i = 0; i < pedidos; i++)
+      {'sale_id': i + 1, 'documento': 'V001-${100 + i}', 'cliente': 'CLIENTE $i', 'estado': 'por_preparar', 'ejecutivo': 'ANA RUIZ', 'modalidad': 'delivery', 'destino': 'LIMA'},
+  ],
+});
+
+Future<_Repo> _pantalla(WidgetTester tester, {String rol = 'Admin Empresa', int pedidos = 6, bool puedeAbrir = true}) async {
+  tester.view.physicalSize = const Size(400, 800);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final repo = _Repo(_lista(pedidos, puedeAbrir: puedeAbrir));
+  final provider = DespachosProvider(
+    getDespachosUseCase: GetDespachosUseCase(repository: repo),
+    exportDespachosUseCase: ExportDespachosUseCase(repository: repo),
+  );
+  await provider.refresh();
+  await tester.pumpWidget(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<AuthProvider>.value(value: _auth(rol)),
+        ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider(storage: _Theme())),
+        ChangeNotifierProvider<DespachosProvider>.value(value: provider),
+        Provider<DespachoAgenciaRepository>.value(value: _Agencias()),
+        Provider<DespachoReporteRepository>.value(value: _Reportes()),
+        Provider<DespachoRepository>.value(value: repo),
+      ],
+      child: MaterialApp(theme: AppTheme.light, home: const Scaffold(body: DespachosPage())),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return repo;
+}
+
+void main() {
+  testWidgets('sin pestañas arriba: Reportes y Ajustes van en Acciones y el buscador dice solo "Buscar"', (
+    tester,
+  ) async {
+    await _pantalla(tester);
+    expect(find.text('Reportes'), findsNothing);
+    expect(find.text('Ajustes'), findsNothing);
+    expect(find.text('Buscar'), findsOneWidget);
+
+    await tester.tap(find.text('Acciones'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reportes'), findsOneWidget);
+    expect(find.text('Ajustes'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Ajustes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Agencias de transporte'), findsOneWidget);
+    expect(find.text('Nueva agencia'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Reportes se abre en su pantalla y se vuelve a la lista', (tester) async {
+    await _pantalla(tester);
+    await tester.tap(find.text('Acciones'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Reportes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reportes de despacho'), findsOneWidget);
+    expect(find.text('Productividad'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Volver'));
+    await tester.pumpAndSettle();
+    expect(find.text('V001-100'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('el chofer no tiene Reportes ni Ajustes en Acciones', (tester) async {
+    await _pantalla(tester, rol: 'CHOFER');
+    await tester.tap(find.text('Acciones'));
+    await tester.pumpAndSettle();
+    expect(find.text('Actualizar'), findsOneWidget);
+    expect(find.text('Reportes'), findsNothing);
+    expect(find.text('Ajustes'), findsNothing);
+  });
+
+  testWidgets('las tarjetas de estado suben con la lista y el buscador queda fijo', (tester) async {
+    await _pantalla(tester);
+    final buscador = tester.getTopLeft(find.text('Buscar'));
+    final tarjeta = tester.getTopLeft(find.text('Por confirmar')).dy;
+
+    await tester.drag(find.text('V001-101'), const Offset(0, -150));
+    await tester.pumpAndSettle();
+
+    expect(tester.getTopLeft(find.text('Buscar')), buscador);
+    final despues = find.text('Por confirmar');
+    expect(despues.evaluate().isEmpty || tester.getTopLeft(despues).dy < tarjeta, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('el número del documento abre la venta por Despachos y muestra lo que responda el servidor', (
+    tester,
+  ) async {
+    final repo = await _pantalla(tester);
+    await tester.tap(find.text('V001-100'));
+    await tester.pumpAndSettle();
+    expect(repo.pedidos, [1]);
+    expect(find.text('Tu rol no puede abrir el documento de venta'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('sin permiso (chofer y almacén) el documento no es un enlace', (tester) async {
+    await _pantalla(tester, rol: 'auxiliar almacen', puedeAbrir: false);
+    expect(find.text('V001-100'), findsOneWidget);
+    expect(find.byTooltip('Ver documento'), findsNothing);
+  });
+
+  testWidgets('el carrito y la modalidad van pegados al borde derecho, alineados con el botón', (tester) async {
+    await _pantalla(tester, pedidos: 1);
+    final modalidad = tester.getRect(find.text('Delivery · LIMA')).right;
+    final boton = tester.getRect(find.widgetWithText(FilledButton, 'Preparar')).right;
+    expect(modalidad, moreOrLessEquals(boton, epsilon: 0.5));
+  });
+
+  testWidgets('sin pedidos se ven las tarjetas y el aviso', (tester) async {
+    await _pantalla(tester, pedidos: 0);
+    expect(find.text('Por confirmar'), findsOneWidget);
+    expect(find.text('No hay pedidos por despachar'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('la Información de despacho viene en "No cobrar", también al cambiar de modalidad', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final info = informacionDespachoFromJson({
+      'venta': {'id': 1, 'documento': 'V001-1', 'moneda': 'PEN', 'total': 100},
+      'habitual': {
+        'preferencia': {'modalidad': 'tienda'},
+      },
+      'estado': 'por_confirmar',
+      'editable': true,
+    });
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: _auth('Admin Empresa')),
+          Provider<DespachoInfoRepository>.value(value: _Info(info)),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showDespachoInfo(context, saleId: 1, documento: 'V001-1'),
+                child: const Text('abrir'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('abrir'));
+    await tester.pumpAndSettle();
+    bool cobrar() => tester.widget<SegmentedButton<bool>>(find.byType(SegmentedButton<bool>)).selected.single;
+    expect(cobrar(), isFalse);
+
+    await tester.tap(find.text('Envío a agencia'));
+    await tester.pumpAndSettle();
+    expect(cobrar(), isFalse);
+    expect(tester.takeException(), isNull);
+  });
+}

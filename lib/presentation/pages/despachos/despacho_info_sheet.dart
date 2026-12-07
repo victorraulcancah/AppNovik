@@ -232,7 +232,8 @@ class _Borrador extends ChangeNotifier {
   List<AgenciaDespacho> agencias;
 
   ModalidadDespacho modalidad = ModalidadDespacho.delivery;
-  bool cobrar = true;
+  /// Pedido del cliente: viene en "No cobrar" en las tres modalidades; quien deba cobrar lo cambia.
+  bool cobrar = false;
   int? medioId;
   DateTime? fecha;
   TimeOfDay? desde;
@@ -299,13 +300,7 @@ class _Borrador extends ChangeNotifier {
     }
   }
 
-  void cambiarModalidad(ModalidadDespacho m) {
-    // Pedido del cliente: en agencia no se suele cobrar, por eso viene en "No cobrar" (se puede cambiar).
-    cambiar(() {
-      modalidad = m;
-      cobrar = m != ModalidadDespacho.agencia;
-    });
-  }
+  void cambiarModalidad(ModalidadDespacho m) => cambiar(() => modalidad = m);
 
   void reemplazarAgencias(List<AgenciaDespacho> nuevas) {
     cambiar(() {
@@ -352,7 +347,6 @@ class _Borrador extends ChangeNotifier {
       // Despacho habitual del cliente (pedido del cliente): lo último que se usó o lo de su pestaña "Despachos".
       final conLugar = p!.direccion != null;
       b.modalidad = p.modalidad!;
-      b.cobrar = p.modalidad != ModalidadDespacho.agencia;
       b.importe.text = _monto(total);
       b.documento.text = p.receptorDocumento ?? (p.receptorNombre != null ? '' : c?.documento ?? '');
       b.nombre.text = p.receptorNombre ?? c?.nombre ?? '';
@@ -375,7 +369,6 @@ class _Borrador extends ChangeNotifier {
       b.modalidad = dep != null && !_departamentosDelivery.contains(dep)
           ? ModalidadDespacho.agencia
           : ModalidadDespacho.delivery;
-      b.cobrar = b.modalidad != ModalidadDespacho.agencia;
       b.importe.text = _monto(total);
       b.documento.text = c?.documento ?? '';
       b.nombre.text = c?.nombre ?? '';

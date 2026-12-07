@@ -101,16 +101,21 @@ class AppSearchBar extends StatelessWidget {
 class BarcodeScanButton extends StatelessWidget {
   final ValueChanged<String> onScanned;
 
-  const BarcodeScanButton({super.key, required this.onScanned});
+  /// Colores y tamaño propios de una pantalla; sin él, el tonal de siempre.
+  final ButtonStyle? style;
+
+  const BarcodeScanButton({super.key, required this.onScanned, this.style});
 
   @override
   Widget build(BuildContext context) {
     return IconButton.filledTonal(
       tooltip: 'Escanear código de barras',
-      style: IconButton.styleFrom(
-        minimumSize: const Size(48, 48),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      ),
+      style:
+          style ??
+          IconButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
       icon: const BarcodeScannerIcon(size: 26),
       onPressed: () async {
         final code = await BarcodeScanner.scan(context);
