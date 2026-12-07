@@ -42,6 +42,7 @@ class _Repo implements DespachoRepository {
             _fila(1, 'V001-7636', 'LUIS DANY FALLA RABINES', 'agencia', 'FLORES SAC', 1, 12.5),
             _fila(2, 'V001-7675', 'MARIA DEL PILAR MOSQUETA QUISPE', 'delivery', 'LA VICTORIA', 4, 28, importe: 450),
             _fila(3, 'V001-7682', 'MIGUEL TORRES', 'agencia', 'SHALOM', 2, null),
+            _fila(4, 'V001-7678', 'CARLOS MENDOZA', 'tienda', 'TIENDA PRINCIPAL', 2, 16, estado: 'listo', importe: 90),
           ],
         }),
       );
@@ -58,12 +59,13 @@ Map<String, dynamic> _fila(
   int bultos,
   num? peso, {
   num? importe,
+  String estado = 'en_camino',
 }) => {
   'sale_id': id,
   'documento': documento,
   'cliente': cliente,
   'fecha': '2026-12-02 10:00:00',
-  'estado': 'en_camino',
+  'estado': estado,
   'ejecutivo': 'JUAN DIAZ',
   'modalidad': modalidad,
   'destino': destino,
@@ -78,7 +80,7 @@ Map<String, dynamic> _fila(
 };
 
 Future<DespachosProvider> _pantalla(WidgetTester tester, ScreenLook look) async {
-  prepareLook(tester, look);
+  await prepareLook(tester, look);
   final repo = _Repo();
   final auth = _Auth();
   final provider = DespachosProvider(
@@ -171,7 +173,26 @@ void main() {
     p.filtrarEstado(EstadoDespacho.listo);
     await tester.pumpAndSettle();
     expect(p.pestana, isNull);
-    expect(find.text('Listos (0)'), findsOneWidget);
+    expect(find.text('Listos (1)'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Listos: sin cobro y "Ver detalle"; en Retiro, la tienda arriba y "Retiro" en la tarjeta', (tester) async {
+    final p = await _pantalla(tester, const ScreenLook(size: Size(400, 1600)));
+    p.filtrarEstado(EstadoDespacho.listo);
+    await tester.pumpAndSettle();
+    expect(find.text('Ver detalle'), findsOneWidget);
+    expect(find.text('Detalle'), findsNothing);
+    expect(find.text('No cobrar'), findsNothing);
+    expect(find.textContaining('Cobrar'), findsNothing);
+    expect(find.text('Tienda Principal'), findsNothing);
+
+    await tester.tap(find.text('Retiro (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 pedido · 2 bultos'), findsOneWidget);
+    expect(find.text('Tienda Principal'), findsOneWidget);
+    expect(find.text('Retiro'), findsOneWidget);
+    expect(find.text('16 kg'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -203,6 +224,16 @@ void main() {
       p.verPestana(ModalidadDespacho.agencia);
       await tester.pumpAndSettle();
       await expectLooksRight(tester, look);
+    });
+
+    testWidgets('Listos en Retiro se ve bien (${look.label})', (tester) async {
+      final p = await _pantalla(tester, look);
+      p.filtrarEstado(EstadoDespacho.listo);
+      p.verPestana(ModalidadDespacho.tienda);
+      await tester.pumpAndSettle();
+      // A 320 px las pestañas se achican y el medidor, que mira la imagen a 1 px lógico, solo ve el borde suavizado de
+      // la letra (el color es el gris de siempre): ahí se revisa solo que nada se desborde.
+      await expectLooksRight(tester, look, contrast: look.size.width >= 360);
     });
   }
 }

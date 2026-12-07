@@ -681,7 +681,8 @@ class _DespachoCard extends StatelessWidget {
           : (texto: 'Ver incidencias', principal: false),
       EstadoDespacho.porPreparar when lista.puedePreparar => (texto: 'Preparar', principal: true),
       EstadoDespacho.preparando when lista.puedePreparar => (texto: 'Continuar', principal: true),
-      _ => (texto: _reparto ? 'Detalle' : 'Ver detalle', principal: false),
+      // En camino dice "Detalle"; Listos y el resto, "Ver detalle" (diseños del cliente).
+      _ => (texto: estadoFiltro == EstadoDespacho.enCamino ? 'Detalle' : 'Ver detalle', principal: false),
     };
   }
 
@@ -900,7 +901,7 @@ class _DespachoCard extends StatelessWidget {
                             principal: boton.principal,
                             onPressed: () => _abrir(context),
                           );
-                          // "Detalle" es corto: entra al lado de la orden aun con letra grande.
+                          // En Listos y En camino va al lado de la orden aun con letra grande.
                           if (c.maxWidth < MediaQuery.textScalerOf(context).scale(_reparto ? 220 : 260)) {
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,

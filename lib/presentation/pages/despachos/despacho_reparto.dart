@@ -5,16 +5,17 @@ import '../../../domain/entities/despacho_entity.dart';
 import '../../providers/despachos_provider.dart';
 import 'despacho_almacen_comun.dart' show nombrePropio;
 
-// "Listos" y "En camino" (video del cliente del 07/12): pestañas por modalidad, el total de pedidos y bultos (para
-// saber cuántos van en el vehículo), el distrito o la agencia, y en cada tarjeta los bultos, el peso y el cobro.
+// "Listos" y "En camino" (videos del cliente del 07/12): pestañas por modalidad, el total de pedidos y bultos (para
+// saber cuántos van en el vehículo), el distrito o la agencia, y en cada tarjeta los bultos y el peso. El cobro va
+// solo En camino.
 
 Color _azul(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark ? const Color(0xFF93C5FD) : const Color(0xFF2563EB);
 
 String despachoBultos(int n) => '$n bulto${n == 1 ? '' : 's'}';
 
-/// Las pestañas y, debajo, "3 pedidos · 7 bultos" con "Distritos" o "Agencias" a la derecha. El alto no cambia entre
-/// pestañas.
+/// Las pestañas y, debajo, "3 pedidos · 7 bultos" con "Distritos" o "Agencias" a la derecha (en Retiro, la tienda).
+/// El alto no cambia entre pestañas.
 class DespachoPestanas extends StatelessWidget {
   final DespachosProvider provider;
   const DespachoPestanas({super.key, required this.provider});
@@ -31,35 +32,31 @@ class DespachoPestanas extends StatelessWidget {
     final lugares = p.lugares;
     final agencias = p.pestana == ModalidadDespacho.agencia;
     final conLugares = agencias || p.pestana == ModalidadDespacho.delivery;
+    // En Retiro no hay nada que filtrar: solo se dice en qué tienda se recoge.
+    final tiendas = p.pestana == ModalidadDespacho.tienda
+        ? {for (final f in p.dePestana) ?f.destino}
+        : const <String>{};
 
     Widget pestana(ModalidadDespacho? m) {
       final elegida = p.pestana == m;
       final cuenta = m == null ? delEstado.length : delEstado.where((f) => f.modalidad == m).length;
       final color = elegida ? _azul(context) : scheme.onSurfaceVariant;
       final texto = '${m?.lista ?? 'Todos'} ($cuenta)';
-      // Cada una ocupa según su largo: si hay que achicar, todas quedan con la misma letra.
-      return Expanded(
-        flex: texto.length,
-        child: Semantics(
-          button: true,
-          selected: elegida,
-          child: InkWell(
-            onTap: () => p.verPestana(m),
-            child: Container(
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: elegida ? _azul(context) : Colors.transparent, width: 2.5)),
-              ),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(
-                    texto,
-                    style: TextStyle(color: color, fontSize: 13.5, fontWeight: elegida ? FontWeight.w700 : FontWeight.w500),
-                  ),
-                ),
-              ),
+      return Semantics(
+        button: true,
+        selected: elegida,
+        child: InkWell(
+          onTap: () => p.verPestana(m),
+          child: Container(
+            height: 18 + escala.scale(20),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: elegida ? _azul(context) : Colors.transparent, width: 2.5)),
+            ),
+            child: Text(
+              texto,
+              style: TextStyle(color: color, fontSize: 13.5, fontWeight: elegida ? FontWeight.w700 : FontWeight.w500),
             ),
           ),
         ),
@@ -72,25 +69,39 @@ class DespachoPestanas extends StatelessWidget {
         children: [
           SizedBox(
             height: 18 + escala.scale(20),
-            child: Row(
-              children: [pestana(null), for (final m in ModalidadDespacho.values) pestana(m)],
+            // Repartidas a lo ancho; si no entran, se achican todas por igual.
+            child: LayoutBuilder(
+              builder: (context, c) => FittedBox(
+                fit: BoxFit.scaleDown,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: c.maxWidth),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [pestana(null), for (final m in ModalidadDespacho.values) pestana(m)],
+                  ),
+                ),
+              ),
             ),
           ),
           SizedBox(
             height: 20 + escala.scale(20),
             child: Row(
               children: [
+                // Si no entra junto a lo de la derecha, se achica: el total no se corta.
                 Expanded(
-                  child: Text(
-                    '${filas.length} pedido${filas.length == 1 ? '' : 's'} · ${despachoBultos(bultos)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '${filas.length} pedido${filas.length == 1 ? '' : 's'} · ${despachoBultos(bultos)}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
                 ),
+                const SizedBox(width: 8),
                 if (conLugares)
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 190),
@@ -119,6 +130,28 @@ class DespachoPestanas extends StatelessWidget {
                             Icon(Icons.keyboard_arrow_down, size: 18, color: _azul(context)),
                           ],
                         ),
+                      ),
+                    ),
+                  ),
+                if (tiendas.isNotEmpty)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 170),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.storefront_outlined, size: 17, color: scheme.onSurfaceVariant),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              tiendas.length == 1 ? nombrePropio(tiendas.first) : '${tiendas.length} tiendas',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13.5),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -282,13 +315,14 @@ Future<String?> showAccionesEnCamino(
   },
 );
 
-/// Lo del medio de la tarjeta en Listos y En camino, en tres filas: el ejecutivo y la modalidad (o el destino, en su
-/// pestaña); los bultos y el peso; quién lo lleva (o lo embaló) y el cobro.
+/// Lo del medio de la tarjeta en Listos y En camino, en tres filas: el ejecutivo y la modalidad (o el distrito o la
+/// agencia, en su pestaña); los bultos y el peso; quién lo lleva (o lo embaló) y, solo En camino, el cobro. En Listos
+/// una línea separa la primera fila.
 class DespachoDatosReparto extends StatelessWidget {
   final FilaDespacho fila;
   final String? ejecutivo;
 
-  /// Con una pestaña de modalidad, arriba a la derecha va el distrito, la agencia o la tienda.
+  /// Con la pestaña Delivery o Agencia, arriba a la derecha va el distrito o la agencia (en Retiro sigue "Retiro").
   final bool conDestino;
 
   const DespachoDatosReparto({super.key, required this.fila, required this.ejecutivo, required this.conDestino});
@@ -303,7 +337,10 @@ class DespachoDatosReparto extends StatelessWidget {
     final dark = theme.brightness == Brightness.dark;
     final dato = theme.textTheme.bodyMedium;
     final gris = theme.colorScheme.onSurfaceVariant;
-    final destino = conDestino && f.destino != null ? nombrePropio(f.destino!) : f.modalidad?.lista;
+    final destino = conDestino && f.destino != null && f.modalidad != ModalidadDespacho.tienda
+        ? nombrePropio(f.destino!)
+        : f.modalidad?.lista;
+    final enCamino = f.estado == EstadoDespacho.enCamino;
     final cobra = f.cobrar && f.importe != null;
 
     Widget celda(IconData icono, String texto, {bool derecha = false}) => Row(
@@ -338,29 +375,29 @@ class DespachoDatosReparto extends StatelessWidget {
               ejecutivo == null ? null : celda(Icons.person_outline, ejecutivo!),
               tope(destino == null ? null : celda(f.modalidad?.icono ?? Icons.place_outlined, destino, derecha: true)),
             ),
+            if (!enCamino) const Padding(padding: EdgeInsets.only(top: 10, bottom: 2), child: Divider(height: 1)),
             fila3(
-              celda(Icons.inventory_2_outlined, f.bultos == null ? 'Sin bultos' : despachoBultos(f.bultos!)),
+              celda(Icons.inventory_2_outlined,f.bultos == null ? 'Sin bultos' : despachoBultos(f.bultos!)),
               tope(celda(Icons.scale_outlined, f.peso == null ? 'Sin peso' : '${_peso.format(f.peso)} kg', derecha: true)),
             ),
             fila3(
-              celda(
-                f.estado == EstadoDespacho.enCamino ? Icons.local_shipping_outlined : Icons.how_to_reg_outlined,
-                f.responsable ?? '—',
-              ),
-              tope(
-                Text(
-                  cobra ? 'Cobrar ${f.simbolo} ${_importe.format(f.importe)}' : 'No cobrar',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: dato?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: cobra
-                        ? (dark ? const Color(0xFFFBBF24) : const Color(0xFFB45309))
-                        : (dark ? const Color(0xFF4ADE80) : const Color(0xFF15803D)),
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
+              celda(enCamino ? Icons.local_shipping_outlined : Icons.how_to_reg_outlined, f.responsable ?? '—'),
+              !enCamino
+                  ? null
+                  : tope(
+                      Text(
+                        cobra ? 'Cobrar ${f.simbolo} ${_importe.format(f.importe)}' : 'No cobrar',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: dato?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: cobra
+                              ? (dark ? const Color(0xFFFBBF24) : const Color(0xFFB45309))
+                              : (dark ? const Color(0xFF4ADE80) : const Color(0xFF15803D)),
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
             ),
           ],
         );
