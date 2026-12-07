@@ -72,7 +72,15 @@ class DespachoPreparacion {
   /// Incidencias sin resolver: con alguna, la preparación no sigue.
   final int incidenciasAbiertas;
 
+  /// Código del despacho (D001-0010).
+  final String? codigo;
+
+  /// Solo chofer: puede reportar la incidencia de un pedido En camino.
+  final bool esChofer;
+
   const DespachoPreparacion({
+    this.codigo,
+    this.esChofer = false,
     required this.saleId,
     required this.documento,
     required this.cliente,
@@ -128,7 +136,11 @@ class DespachoDetalle {
   final String? almacenDireccion;
   final String? indicaciones;
 
+  /// Dirección de la sede de la agencia donde se deja el envío (su primera sede de origen).
+  final String? agenciaDireccionOrigen;
+
   const DespachoDetalle({
+    this.agenciaDireccionOrigen,
     required this.modalidad,
     required this.receptor,
     required this.documento,
@@ -229,7 +241,17 @@ class DespachoEmbalaje {
   final String? chofer;
   final List<DespachoChofer> choferes;
 
+  /// Entregado por agencia con su comprobante en PDF.
+  final bool tieneComprobante;
+
+  /// Quién lo lleva ("Gustavo M." o el nombre escrito al salir) y cuándo salió.
+  final String? responsable;
+  final DateTime? enCaminoAt;
+
   const DespachoEmbalaje({
+    this.tieneComprobante = false,
+    this.responsable,
+    this.enCaminoAt,
     required this.saleId,
     required this.documento,
     required this.codigo,
@@ -298,5 +320,14 @@ class DespachoEntrega {
   /// Firma de quien recibe como data URL (`data:image/png;base64,...`), opcional.
   final String? firma;
 
-  const DespachoEntrega({required this.recibidoPor, this.recibidoDocumento, this.observacion, this.firma});
+  /// Por agencia: el comprobante en PDF como data URL (`data:application/pdf;base64,...`); no se pide quién recibe.
+  final String? comprobante;
+
+  const DespachoEntrega({
+    this.recibidoPor = '',
+    this.recibidoDocumento,
+    this.observacion,
+    this.firma,
+    this.comprobante,
+  });
 }

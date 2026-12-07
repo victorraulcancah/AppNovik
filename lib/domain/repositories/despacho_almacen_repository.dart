@@ -45,6 +45,9 @@ abstract class DespachoAlmacenRepository {
 
   Future<Either<Failure, String?>> entregado(int saleId, DespachoEntrega entrega);
 
+  /// PDF del comprobante de la agencia de un pedido entregado.
+  Future<Either<Failure, Uint8List>> getComprobante(int saleId);
+
   Future<Either<Failure, DocumentEntity>> getVenta(int saleId);
 
   Future<Either<Failure, Uint8List>> getGuiaPdf(int guiaId);

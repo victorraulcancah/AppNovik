@@ -13,11 +13,14 @@ import '../../providers/despachos_provider.dart';
 import '../../utils/download_file.dart';
 import 'despacho_acciones.dart';
 import 'despacho_agencias_view.dart';
+import 'despacho_almacen_comun.dart' show nombrePropio;
 import 'despacho_incidencia_sheet.dart';
 import 'despacho_info_sheet.dart';
 import 'despacho_orden.dart';
 import 'despacho_preparacion_page.dart';
 import 'despacho_reportes_view.dart';
+
+export 'despacho_almacen_comun.dart' show nombrePropio;
 
 /// Roles de la web (`GestionDespachosController`): los privilegiados ven todo; almacén prepara; el chofer reparte.
 const _rolesPrivilegiados = ['Admin Global', 'Ceo Empresa', 'Admin Empresa', 'Contador', 'JEFE COMERCIAL'];
@@ -1180,25 +1183,6 @@ class _FiltrosBody extends StatelessWidget {
       ),
     );
   }
-}
-
-/// "MARIA DEL PILAR QUISPE" → "Maria del Pilar Quispe" (diseño de la tarjeta). Las siglas ("SAC", "E.I.R.L.", "R.")
-/// quedan igual, y lo que ya viene con minúsculas se respeta.
-String nombrePropio(String nombre) {
-  final texto = nombre.trim();
-  if (texto != texto.toUpperCase()) return texto;
-  const enlaces = {'DE', 'DEL', 'LA', 'LAS', 'LOS', 'Y', 'E'};
-  const siglas = {'SA', 'SAC', 'SRL', 'EIRL', 'SAA'};
-  final partes = texto.split(RegExp(r'\s+'));
-  return [
-    for (var i = 0; i < partes.length; i++)
-      if (partes[i].contains('.') || siglas.contains(partes[i]))
-        partes[i]
-      else if (i > 0 && enlaces.contains(partes[i]))
-        partes[i].toLowerCase()
-      else
-        partes[i].characters.take(1).toString() + partes[i].characters.skip(1).toString().toLowerCase(),
-  ].join(' ');
 }
 
 /// "GEORGE BECERRA" → "GEORGE B.": el nombre y la inicial del apellido (pedido del cliente, como el Responsable).

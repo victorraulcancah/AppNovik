@@ -10,12 +10,16 @@ class AppPageHeader extends StatelessWidget {
   final String? subtitle;
   final Widget? trailing;
 
+  /// Un título que no entra se achica en vez de cortarse con "…".
+  final bool tituloCompleto;
+
   const AppPageHeader({
     super.key,
     required this.icon,
     required this.title,
     this.subtitle,
     this.trailing,
+    this.tituloCompleto = false,
   });
 
   @override
@@ -55,14 +59,29 @@ class AppPageHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
+                if (tituloCompleto)
+                  // Del mismo alto que sin achicar: la cabecera no cambia.
+                  SizedBox(
+                    height: MediaQuery.textScalerOf(context).scale(theme.textTheme.titleLarge?.fontSize ?? 22) * 1.35,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  )
+                else
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
                 if (subtitle != null)
                   Text(
                     subtitle!,

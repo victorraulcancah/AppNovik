@@ -194,11 +194,16 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
     final estado = d?.estado;
 
     // El ⋮ de la cabecera (propuesta del cliente): "Registrar incidencia" y "Cancelar", como la web.
+    // El chofer también, con el pedido En camino (como en la lista).
     final conIncidencia =
         d != null &&
-        d.puedePreparar &&
-        [EstadoDespacho.preparando, EstadoDespacho.listo, EstadoDespacho.enCamino].contains(d.estado);
+        (d.puedePreparar &&
+                [EstadoDespacho.preparando, EstadoDespacho.listo, EstadoDespacho.enCamino].contains(d.estado) ||
+            d.esChofer && d.estado == EstadoDespacho.enCamino);
     final conCancelar = d != null && d.puedePreparar && d.estado == EstadoDespacho.preparando;
+    // Ya embalado: "Detalle de despacho" (diseño del cliente).
+    final detalle =
+        d != null && const [EstadoDespacho.listo, EstadoDespacho.enCamino, EstadoDespacho.entregado].contains(d.estado);
 
     final enEmbalaje = d != null && d.paso == 2 && !_verPaso1;
     final producto = d == null || _abierto == null
@@ -264,9 +269,16 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
         body: Column(
           children: [
             AppPageHeader(
-              icon: Icons.inventory_2_outlined,
-              title: d != null && estado != EstadoDespacho.porPreparar ? 'Despacho' : 'Preparación de despacho',
-              subtitle: '${d?.documento ?? widget.documento}$pasoTexto',
+              icon: detalle ? Icons.local_shipping_outlined : Icons.inventory_2_outlined,
+              tituloCompleto: true,
+              title: detalle && !_verPaso1
+                  ? 'Detalle de despacho'
+                  : d != null && estado != EstadoDespacho.porPreparar
+                  ? 'Despacho'
+                  : 'Preparación de despacho',
+              subtitle: detalle && !_verPaso1
+                  ? [d.documento, d.codigo].whereType<String>().join(' · ')
+                  : '${d?.documento ?? widget.documento}$pasoTexto',
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -357,7 +369,7 @@ class _Lista extends StatelessWidget {
       return DespachoPie(
         secundario: 'Cerrar',
         onSecundario: onCerrar,
-        principal: 'Volver al embalaje',
+        principal: data.estado == EstadoDespacho.preparando ? 'Volver al embalaje' : 'Volver al detalle',
         iconoPrincipal: Icons.arrow_back,
         onPrincipal: onVolverEmbalaje,
       );

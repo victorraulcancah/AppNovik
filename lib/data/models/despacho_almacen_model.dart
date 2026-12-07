@@ -84,10 +84,13 @@ DespachoPreparacion despachoPreparacionFromJson(Map<String, dynamic> j, {require
     productos: [for (final p in _maps(j['productos'])) despachoProductoFromJson(p)],
     puedePreparar: _bool(j['puedePreparar']),
     incidenciasAbiertas: _int(j['incidenciasAbiertas']) ?? 0,
+    codigo: _text(j['codigo']),
+    esChofer: _bool(j['esChofer']),
   );
 }
 
 DespachoDetalle despachoDetalleFromJson(Map<String, dynamic> j) => DespachoDetalle(
+  agenciaDireccionOrigen: _text(j['agenciaDireccionOrigen']),
   modalidad: ModalidadDespacho.fromKey(_text(j['modalidad'])),
   receptor: _text(j['receptor']),
   documento: _text(j['documento']),
@@ -153,15 +156,19 @@ DespachoEmbalaje despachoEmbalajeFromJson(Map<String, dynamic> j, {required int 
         if (_int(c['id']) != null && _text(c['name']) != null)
           DespachoChofer(id: _int(c['id'])!, name: _text(c['name'])!),
     ],
+    tieneComprobante: _bool(j['tieneComprobante']),
+    responsable: _text(j['responsable']) ?? _text(j['chofer']),
+    enCaminoAt: _date(j['enCaminoAt']),
   );
 }
 
 /// Cuerpo de `POST /gestion-despachos/{saleId}/entregado`: sin los campos vacíos.
 Map<String, dynamic> despachoEntregaToJson(DespachoEntrega e) => {
-  'recibido_por': e.recibidoPor.trim(),
+  'recibido_por': _text(e.recibidoPor),
   'recibido_documento': _text(e.recibidoDocumento),
   'observacion': _text(e.observacion),
   'firma': e.firma,
+  'comprobante': e.comprobante,
 };
 
 /// Respuesta de `GET /consulta/reniec`: la razón social (RUC) o los nombres y apellidos (DNI).

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +10,8 @@ import '../../../domain/entities/despacho_entity.dart';
 import '../../../domain/repositories/despacho_almacen_repository.dart';
 import '../../components/components.dart';
 import '../../utils/success_snack.dart';
+import 'despacho_almacen_comun.dart';
+import 'despacho_comprobante.dart';
 import 'despacho_firma_pad.dart';
 
 /// "Marcar en camino": el pedido listo sale del almacén. Quién lo lleva: el chofer que lo marca se lo lleva;
@@ -132,10 +135,12 @@ class _EnCaminoBody extends StatelessWidget {
   }
 }
 
-/// "Marcar entregado": quién lo recibió (puede ser otra persona, por ejemplo un familiar: con su DNI se trae el
-/// nombre), una observación y la firma con el dedo (pedido del cliente: queda en el registro de la entrega y en la
-/// Orden de despacho). Devuelve `true` si se entregó.
+/// "Marcar entregado". En delivery y retiro: quién lo recibió (puede ser otra persona, por ejemplo un familiar: con su
+/// DNI se trae el nombre), una observación y la firma con el dedo (pedido del cliente: queda en el registro de la
+/// entrega y en la Orden de despacho). Por agencia: el comprobante escaneado (video del 07/12).
+/// Devuelve `true` si se entregó.
 Future<bool> showDespachoEntregado(BuildContext context, {required DespachoEmbalaje embalaje}) async {
+  if (embalaje.detalle.modalidad == ModalidadDespacho.agencia) return _entregadoPorAgencia(context, embalaje);
   final repo = context.read<DespachoAlmacenRepository>();
   final documento = TextEditingController(text: embalaje.detalle.documento ?? '');
   final recibido = TextEditingController(text: embalaje.detalle.receptor ?? '');
@@ -174,6 +179,95 @@ Future<bool> showDespachoEntregado(BuildContext context, {required DespachoEmbal
     child: AppDisposer(
       onDispose: [documento.dispose, recibido.dispose, observacion.dispose, firma.dispose, error.dispose],
       child: _EntregaBody(repo: repo, documento: documento, recibido: recibido, observacion: observacion, firma: firma),
+    ),
+  );
+  if (ok == true && context.mounted) showSuccessSnack(context, mensaje ?? 'Pedido entregado');
+  return ok == true;
+}
+
+/// "Confirmar entrega" por agencia (diseño del cliente): la agencia con sus bultos y peso, el comprobante escaneado
+/// (sin él no se puede marcar entregado) y una observación.
+Future<bool> _entregadoPorAgencia(BuildContext context, DespachoEmbalaje embalaje) async {
+  final repo = context.read<DespachoAlmacenRepository>();
+  final comprobante = ComprobanteEscaneado();
+  final observacion = TextEditingController();
+  final error = ValueNotifier<String?>(null);
+  String? mensaje;
+  final bultos = embalaje.bultos ?? 0;
+  final envio = [
+    if (bultos > 0) '$bultos bulto${bultos == 1 ? '' : 's'}',
+    if (embalaje.peso > 0) despachoKg(embalaje.peso),
+  ].join(' · ');
+
+  final ok = await showAppModal(
+    context,
+    title: 'Confirmar entrega',
+    subtitle: [embalaje.documento, embalaje.codigo].whereType<String>().join(' · '),
+    icon: Icons.inventory_2_outlined,
+    primaryLabel: 'Marcar entregado',
+    primaryEnabled: comprobante.listo,
+    error: error,
+    onPrimary: () async {
+      error.value = null;
+      final r = await repo.entregado(
+        embalaje.saleId,
+        DespachoEntrega(
+          observacion: observacion.text,
+          comprobante: 'data:application/pdf;base64,${base64Encode(comprobante.pdf!)}',
+        ),
+      );
+      if (r.isLeft) {
+        error.value = r.left.message;
+        throw StateError(r.left.message);
+      }
+      mensaje = r.right;
+    },
+    child: AppDisposer(
+      onDispose: [comprobante.dispose, observacion.dispose, error.dispose],
+      child: Builder(
+        builder: (context) {
+          final theme = Theme.of(context);
+          final scheme = theme.colorScheme;
+          final gris = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
+          final seccion = theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Agencia de transporte', style: gris),
+                    Text(
+                      nombrePropio(embalaje.detalle.agencia ?? '—'),
+                      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    if (envio.isNotEmpty) Text(envio, style: gris),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text('Comprobante de agencia', style: seccion),
+              const SizedBox(height: 8),
+              ComprobanteCampo(c: comprobante),
+              const SizedBox(height: 16),
+              Text('Observación (opcional)', style: seccion),
+              const SizedBox(height: 8),
+              TextField(
+                controller: observacion,
+                maxLength: 200,
+                maxLines: 2,
+                decoration: const InputDecoration(hintText: 'Ingresar observación'),
+              ),
+            ],
+          );
+        },
+      ),
     ),
   );
   if (ok == true && context.mounted) showSuccessSnack(context, mensaje ?? 'Pedido entregado');

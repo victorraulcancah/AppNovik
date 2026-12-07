@@ -22,6 +22,25 @@ Color despachoTextoDe(BuildContext context, Color base) {
   return HSLColor.fromColor(base).withLightness(dark ? 0.72 : 0.32).toColor();
 }
 
+/// "MARIA DEL PILAR QUISPE" → "Maria del Pilar Quispe" (diseños del cliente). Las siglas ("SAC", "E.I.R.L.", "R.")
+/// quedan igual, y lo que ya viene con minúsculas se respeta.
+String nombrePropio(String nombre) {
+  final texto = nombre.trim();
+  if (texto != texto.toUpperCase()) return texto;
+  const enlaces = {'DE', 'DEL', 'LA', 'LAS', 'LOS', 'Y', 'E'};
+  const siglas = {'SA', 'SAC', 'SRL', 'EIRL', 'SAA'};
+  final partes = texto.split(RegExp(r'\s+'));
+  return [
+    for (var i = 0; i < partes.length; i++)
+      if (partes[i].contains('.') || siglas.contains(partes[i]))
+        partes[i]
+      else if (i > 0 && enlaces.contains(partes[i]))
+        partes[i].toLowerCase()
+      else
+        partes[i].characters.take(1).toString() + partes[i].characters.skip(1).toString().toLowerCase(),
+  ].join(' ');
+}
+
 /// "03/12 3:05 pm".
 String despachoDiaHora(DateTime d) => DateFormat('dd/MM h:mm a').format(d).toLowerCase();
 

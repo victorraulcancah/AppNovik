@@ -42,6 +42,9 @@ abstract class DespachoAlmacenRemoteDataSource {
 
   Future<String?> entregado(String token, int saleId, DespachoEntrega entrega);
 
+  /// PDF del comprobante de la agencia de un pedido entregado.
+  Future<Uint8List> getComprobante(String token, int saleId);
+
   /// La venta completa (`GET /ventas/{id}`), para registrar su guía de remisión con el formulario de Documentos.
   Future<DocumentEntity> getVenta(String token, int saleId);
 
@@ -128,6 +131,11 @@ class DespachoAlmacenRemoteDataSourceImpl implements DespachoAlmacenRemoteDataSo
   @override
   Future<String?> entregado(String token, int saleId, DespachoEntrega entrega) =>
       _post(token, saleId, '/entregado', despachoEntregaToJson(entrega));
+
+  @override
+  Future<Uint8List> getComprobante(String token, int saleId) => sendApiBytes(
+    () => client.get(_uri(saleId, '/comprobante'), headers: ApiConstants.authHeaders(token)),
+  );
 
   @override
   Future<DocumentEntity> getVenta(String token, int saleId) async {

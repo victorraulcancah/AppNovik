@@ -13,6 +13,8 @@ import '../../components/components.dart';
 import '../../utils/success_snack.dart';
 import '../../widgets/guide_form.dart';
 import 'despacho_almacen_comun.dart';
+import 'despacho_comprobante.dart';
+import 'despacho_detalle_view.dart';
 import 'despacho_etiquetas.dart';
 import 'despacho_salida_entrega.dart';
 
@@ -313,17 +315,13 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
       return const Padding(padding: EdgeInsets.all(16), child: AppSkeletonDetail(rows: 8));
     }
 
+    if (const [EstadoDespacho.listo, EstadoDespacho.enCamino, EstadoDespacho.entregado].contains(d.estado)) {
+      return _detalle(context, d);
+    }
+
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final verde = despachoVerde(context);
     final n = _nBultos ?? 0;
-    final accion = d.accionSalida;
-    final estadoTexto = switch (d.estado) {
-      EstadoDespacho.listo => 'Pedido listo para despachar.',
-      EstadoDespacho.enCamino => 'Pedido en camino.',
-      EstadoDespacho.entregado => 'Pedido entregado.',
-      _ => null,
-    };
 
     return Column(
       children: [
@@ -398,21 +396,7 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
                 const Divider(height: 24),
                 _etiquetas(context, d, n),
                 const SizedBox(height: 4),
-                if (d.historial.isNotEmpty) ...[
-                  const Divider(height: 24),
-                  ..._seguimiento(context, d),
-                  // Entregado: el recuadro de la firma siempre, aunque no se haya firmado (video "fecha de entrega": que se
-                  // vea dónde queda la firma).
-                  if (d.estado == EstadoDespacho.entregado) ...[
-                    const SizedBox(height: 16),
-                    Text(
-                      'Firma de quien recibió',
-                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                    const SizedBox(height: 6),
-                    DespachoFirmaGuardada(dataUrl: d.firma),
-                  ],
-                ],
+                if (d.historial.isNotEmpty) ...[const Divider(height: 24), ..._seguimiento(context, d)],
               ],
             ),
           ),
@@ -428,19 +412,133 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
             cargando: _enviando,
           )
         else
-          DespachoPie(
-            // Solo la frase del estado, como la web; vacía ocupa igual su lugar (nada se mueve).
-            nota: estadoTexto ?? '',
-            secundario: 'Cerrar',
-            onSecundario: d.editaBultos ? _guardarYSalir : widget.onCerrar,
-            principal: switch (accion) {
-              DespachoAccionSalida.enCamino => 'Marcar en camino',
-              DespachoAccionSalida.entregado => 'Marcar entregado',
-              null => null,
-            },
-            iconoPrincipal: accion == DespachoAccionSalida.enCamino ? Icons.local_shipping_outlined : Icons.task_alt,
-            onPrincipal: accion == null ? null : () => _salida(d, accion),
-            cargando: _enviando,
+          DespachoPie(secundario: 'Cerrar', onSecundario: widget.onCerrar),
+      ],
+    );
+  }
+
+  /// En Listo los bultos y el peso se corrigen desde el detalle, hasta que el pedido sale (pedido del cliente).
+  Future<void> _editarEmbalaje(DespachoEmbalaje d) async {
+    final ok = await showEditarEmbalaje(context, embalaje: d);
+    if (!ok || !mounted) return;
+    showSuccessSnack(context, 'Embalaje actualizado');
+    widget.onGuardado();
+    // Los campos del paso 2 se vuelven a llenar con lo guardado.
+    _cargado = false;
+    await _cargar();
+  }
+
+  /// Ya embalado (Listo, En camino, Entregado): el "Detalle de despacho" del diseño del cliente (video del 07/12).
+  Widget _detalle(BuildContext context, DespachoEmbalaje d) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final accion = d.accionSalida;
+    final guia = d.guia;
+    final n = d.bultos ?? 0;
+    final tienda = d.detalle.modalidad == ModalidadDespacho.tienda;
+    final agencia = d.detalle.modalidad == ModalidadDespacho.agencia;
+    final salio = d.estado != EstadoDespacho.listo && !tienda;
+    Widget raya() => Divider(height: 20, color: scheme.outlineVariant);
+
+    return Column(
+      children: [
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _cargar,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              children: [
+                if (d.editaBultos && d.incidenciasAbiertas > 0) ...[
+                  DespachoAvisoDetenido(abiertas: d.incidenciasAbiertas),
+                  const SizedBox(height: 12),
+                ],
+                DespachoEnvioCard(d: d),
+                const SizedBox(height: 12),
+                DespachoEmbalajeInfo(d: d, onEditar: d.editaBultos ? () => _editarEmbalaje(d) : null),
+                if (salio) ...[raya(), DespachoSalidaInfo(d: d)],
+                raya(),
+                DespachoFilaDetalle(
+                  icono: Icons.qr_code_scanner,
+                  titulo: 'Productos y series',
+                  onTap: widget.onVerProductos,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '${d.verificadas}/${d.unidades} und.',
+                        style: theme.textTheme.bodyLarge?.copyWith(color: despachoVerde(context)),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.chevron_right),
+                    ],
+                  ),
+                ),
+                raya(),
+                DespachoFilaDetalle(
+                  icono: Icons.description_outlined,
+                  titulo: 'Guía de remisión',
+                  subtitulo: guia?.numero,
+                  trailing: guia == null
+                      ? Text('Sin guía', style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant))
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final compartir in [false, true])
+                              Builder(
+                                builder: (boton) => IconButton(
+                                  tooltip: compartir ? 'Compartir guía' : 'Imprimir guía',
+                                  onPressed: _cargandoGuiaPdf
+                                      ? null
+                                      : () => _guiaPdf(boton, guia, compartir: compartir),
+                                  icon: Icon(compartir ? Icons.share_outlined : Icons.print_outlined),
+                                ),
+                              ),
+                          ],
+                        ),
+                ),
+                raya(),
+                DespachoFilaDetalle(
+                  icono: Icons.sell_outlined,
+                  titulo: 'Etiquetas de despacho',
+                  subtitulo: n > 0 ? '$n etiqueta${n == 1 ? '' : 's'}' : null,
+                  trailing: DespachoEnlace('Ver etiquetas', onPressed: n > 0 ? () => _verEtiquetas(d) : null),
+                ),
+                if (d.historial.isNotEmpty) ...[
+                  raya(),
+                  ..._seguimiento(context, d),
+                  // El comprobante de la agencia queda dentro del seguimiento (pedido del cliente).
+                  if (_verSeguimiento && d.tieneComprobante) ...[
+                    const SizedBox(height: 8),
+                    DespachoFilaDetalle(
+                      icono: Icons.picture_as_pdf_outlined,
+                      titulo: 'Comprobante de agencia',
+                      trailing: DespachoEnlace(
+                        'Ver PDF',
+                        onPressed: () =>
+                            showComprobante(context, saleId: widget.saleId, codigo: d.codigo ?? d.documento),
+                      ),
+                    ),
+                  ],
+                ],
+                // Entregado: el recuadro de la firma siempre, aunque no se haya firmado (video "fecha de entrega": que se
+                // vea dónde queda la firma). Por agencia no se firma.
+                if (d.estado == EstadoDespacho.entregado && (!agencia || d.firma != null)) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    'Firma de quien recibió',
+                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 6),
+                  DespachoFirmaGuardada(dataUrl: d.firma),
+                ],
+              ],
+            ),
+          ),
+        ),
+        if (accion != null)
+          DespachoBotonSalida(
+            texto: accion == DespachoAccionSalida.enCamino ? 'Marcar en camino' : 'Marcar entregado',
+            onPressed: _enviando ? null : () => _salida(d, accion),
           ),
       ],
     );
