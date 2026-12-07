@@ -78,6 +78,7 @@ void main() {
               'estado': 'pendiente',
               'despacho_estado': 'incidencia',
               'registrado_por': 'Gustavo M.',
+              'fecha': '2026-12-05 15:05:00',
               'soluciones': [
                 {'value': 'repuesto', 'label': 'Se completó el faltante', 'accion': 'continuar', 'accion_texto': 'Continúa'},
               ],

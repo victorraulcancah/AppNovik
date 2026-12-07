@@ -6,6 +6,7 @@ import '../../../domain/entities/despacho_entity.dart';
 import '../../../domain/repositories/despacho_repository.dart';
 import '../../components/components.dart';
 import '../../utils/success_snack.dart';
+import 'despacho_almacen_comun.dart' show despachoDiaHora;
 import 'despacho_incidencia_productos.dart';
 import 'despacho_info_sheet.dart' show showDespachoInfo;
 
@@ -68,9 +69,9 @@ class DespachoCampoTexto extends StatelessWidget {
   );
 }
 
-final _fechaCorta = DateFormat('dd/MM h:mm a', 'es');
-
-String _fecha(DateTime? d) => d == null ? '' : _fechaCorta.format(d);
+// "05/12 3:05 pm", como el resto del módulo. Sin pedir el idioma "es": la app no carga sus datos y la ventana
+// salía en rojo (LocaleDataException).
+String _fecha(DateTime? d) => d == null ? '' : despachoDiaHora(d);
 
 /// Registrar una incidencia del pedido (pedido del cliente): desde el ⋮ de la lista y desde la preparación, sin
 /// cerrarla. Mientras se prepara (o ya está listo) salen los motivos de almacén; en camino, los del reparto. Al
