@@ -16,6 +16,10 @@ import '../../widgets/product_image_viewer.dart';
 Color despachoVerde(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark ? const Color(0xFF4ADE80) : const Color(0xFF15803D);
 
+/// El azul de "en preparación" de los diseños del cliente.
+Color despachoAzul(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark ? const Color(0xFF93C5FD) : const Color(0xFF2563EB);
+
 /// El color de un estado, ajustado para leerse como texto en claro y en oscuro.
 Color despachoTextoDe(BuildContext context, Color base) {
   final dark = Theme.of(context).brightness == Brightness.dark;
@@ -154,7 +158,10 @@ class DespachoDato extends StatelessWidget {
   final String etiqueta;
   final String valor;
   final Color? color;
-  const DespachoDato({super.key, required this.etiqueta, required this.valor, this.color});
+
+  /// La cifra más grande y marcada (la cabecera de la preparación).
+  final bool grande;
+  const DespachoDato({super.key, required this.etiqueta, required this.valor, this.color, this.grande = false});
 
   @override
   Widget build(BuildContext context) {
@@ -167,8 +174,8 @@ class DespachoDato extends StatelessWidget {
           valor,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w600,
+          style: (grande ? theme.textTheme.headlineSmall : theme.textTheme.titleLarge)?.copyWith(
+            fontWeight: grande ? FontWeight.w800 : FontWeight.w600,
             color: color,
             fontFeatures: const [FontFeature.tabularFigures()],
           ),

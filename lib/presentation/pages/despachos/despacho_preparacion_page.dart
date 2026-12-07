@@ -62,6 +62,9 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
   /// En el paso 2, volver a ver la lista de productos del paso 1 (pedido del cliente: ver los códigos y las series).
   bool _verPaso1 = false;
 
+  /// Lo escrito en el buscador de productos; `null`, cerrado. Se guarda aquí para que siga al volver de un producto.
+  String? _buscar;
+
   /// Refresca los minutos de preparación.
   Timer? _reloj;
 
@@ -256,6 +259,8 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
         onFinalizar: () => _accion(() => _repo.finalizarPreparacion(widget.saleId), 'Preparación finalizada'),
         onVolverEmbalaje: () => setState(() => _verPaso1 = false),
         onCerrar: () => Navigator.of(context).pop(),
+        buscar: _buscar,
+        onBuscar: (texto) => setState(() => _buscar = texto),
       );
     }
 
@@ -273,7 +278,7 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
               tituloCompleto: true,
               title: detalle && !_verPaso1
                   ? 'Detalle de despacho'
-                  : d != null && estado != EstadoDespacho.porPreparar
+                  : enEmbalaje
                   ? 'Despacho'
                   : 'Preparación de despacho',
               subtitle: detalle && !_verPaso1
@@ -341,6 +346,10 @@ class _Lista extends StatelessWidget {
   final VoidCallback onVolverEmbalaje;
   final VoidCallback onCerrar;
 
+  /// Lo escrito en el buscador de productos; `null`, cerrado.
+  final String? buscar;
+  final ValueChanged<String?> onBuscar;
+
   const _Lista({
     super.key,
     required this.data,
@@ -351,17 +360,157 @@ class _Lista extends StatelessWidget {
     required this.onFinalizar,
     required this.onVolverEmbalaje,
     required this.onCerrar,
+    required this.buscar,
+    required this.onBuscar,
   });
 
-  String? _tiempo() {
+  /// "Productos · 22 códigos 🔍"; con la lupa, en el mismo sitio y del mismo alto, el buscador.
+  Widget _tituloProductos(BuildContext context) {
+    final theme = Theme.of(context);
+    final gris = theme.colorScheme.onSurfaceVariant;
+    final codigos = data.productos.length;
+    return SizedBox(
+      height: 28 + MediaQuery.textScalerOf(context).scale(20),
+      child: buscar == null
+          ? Row(
+              children: [
+                Expanded(
+                  child: Text('Productos', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                ),
+                Text(
+                  '$codigos código${codigos == 1 ? '' : 's'}',
+                  style: theme.textTheme.bodySmall?.copyWith(color: gris),
+                ),
+                IconButton(
+                  tooltip: 'Buscar producto',
+                  padding: EdgeInsets.zero,
+                  alignment: Alignment.centerRight,
+                  icon: const Icon(Icons.search),
+                  onPressed: () => onBuscar(''),
+                ),
+              ],
+            )
+          : Center(
+              child: TextFormField(
+                initialValue: buscar,
+                autofocus: buscar!.isEmpty,
+                textInputAction: TextInputAction.search,
+                onChanged: onBuscar,
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: 'Código, categoría o marca',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: IconButton(
+                    tooltip: 'Cerrar buscador',
+                    icon: const Icon(Icons.close),
+                    onPressed: () => onBuscar(null),
+                  ),
+                ),
+              ),
+            ),
+    );
+  }
+
+  /// Cliente y estado; debajo el nombre y la modalidad (diseño del cliente, 07/12).
+  Widget _cliente(BuildContext context) {
+    final theme = Theme.of(context);
+    final gris = theme.colorScheme.onSurfaceVariant;
+    final modalidad = data.modalidad;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text('Cliente', style: theme.textTheme.bodySmall?.copyWith(color: gris))),
+            Text(
+              data.estado.etiqueta,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: data.estado == EstadoDespacho.preparando
+                    ? despachoAzul(context)
+                    : despachoTextoDe(context, data.estado.color),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          data.cliente == null ? '—' : nombrePropio(data.cliente!),
+          style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        if (modalidad != null) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Icon(modalidad.icono, size: 18, color: gris),
+              const SizedBox(width: 8),
+              Text(modalidad.lista, style: theme.textTheme.bodyMedium),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// La barra con su porcentaje y, desde que se comienza, quién prepara y cuántos minutos lleva (o tardó).
+  Widget _avance(BuildContext context, Color color) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final gris = scheme.onSurfaceVariant;
+    final unidades = data.totalUnidades;
+    final verificadas = data.totalVerificadas;
     final inicio = data.inicio;
-    if (inicio == null) return null;
-    final fin = data.fin;
-    final minutos = (fin ?? DateTime.now()).difference(inicio).inMinutes.abs();
-    final quien = data.preparadoPor ?? '—';
-    return fin != null
-        ? 'Preparado por $quien en $minutos min (${despachoDiaHora(inicio)} a ${despachoHora(fin)})'
-        : 'En preparación por $quien desde ${despachoDiaHora(inicio)} · $minutos min';
+    final minutos = inicio == null ? 0 : (data.fin ?? DateTime.now()).difference(inicio).inMinutes.abs();
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: unidades > 0 ? verificadas / unidades : 0,
+                  minHeight: 7,
+                  color: color,
+                  backgroundColor: scheme.surfaceContainerHighest,
+                  semanticsLabel: 'Unidades verificadas',
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            // Sin redondear hacia arriba: 100% solo cuando están todas.
+            Text(
+              '${unidades > 0 ? verificadas * 100 ~/ unidades : 0}%',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+        if (inicio != null) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Icon(Icons.how_to_reg_outlined, size: 18, color: gris),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  data.preparadoPor == null ? '—' : nombrePropio(data.preparadoPor!),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(Icons.schedule, size: 18, color: gris),
+              const SizedBox(width: 6),
+              Text('$minutos min', style: theme.textTheme.bodyMedium),
+            ],
+          ),
+        ],
+      ],
+    );
   }
 
   Widget _pie() {
@@ -403,11 +552,17 @@ class _Lista extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final verde = despachoVerde(context);
     final unidades = data.totalUnidades;
     final verificadas = data.totalVerificadas;
-    final tiempo = _tiempo();
     final porPreparar = data.estado == EstadoDespacho.porPreparar;
+    // Azul mientras se prepara; verde con todas las unidades.
+    final color = unidades > 0 && verificadas >= unidades ? despachoVerde(context) : despachoAzul(context);
+    final texto = buscar?.trim().toLowerCase() ?? '';
+    final productos = texto.isEmpty
+        ? data.productos
+        : data.productos
+              .where((p) => '${p.codigo} ${p.nombre} ${p.categoria ?? ''} ${p.marca ?? ''}'.toLowerCase().contains(texto))
+              .toList();
 
     // La razón de que "Finalizar" no se pueda tocar (en la web es un globo al pasar el mouse).
     final motivo = !data.preparando || !data.puedePreparar
@@ -424,83 +579,61 @@ class _Lista extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
             children: [
+              _cliente(context),
+              Divider(height: 32, color: scheme.outlineVariant),
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Cliente', style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
-                        Text(data.cliente ?? '—', style: theme.textTheme.bodyLarge),
-                      ],
+                    child: DespachoDato(etiqueta: 'Códigos', valor: '${data.productos.length}', grande: true),
+                  ),
+                  Expanded(
+                    child: DespachoDato(etiqueta: 'Unidades', valor: '$unidades', grande: true),
+                  ),
+                  Expanded(
+                    child: DespachoDato(
+                      etiqueta: 'Verificadas',
+                      valor: '$verificadas/$unidades',
+                      color: color,
+                      grande: true,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Wrap(
-                    direction: Axis.vertical,
-                    crossAxisAlignment: WrapCrossAlignment.end,
-                    spacing: 6,
-                    children: [
-                      DespachoEstadoPill(estado: data.estado),
-                      if (data.modalidad != null) DespachoModalidadChip(modalidad: data.modalidad!),
-                    ],
-                  ),
                 ],
               ),
-              Divider(height: 24, color: scheme.outlineVariant),
-              Row(
-                children: [
-                  Expanded(
-                    child: DespachoDato(etiqueta: 'Códigos', valor: '${data.productos.length}'),
-                  ),
-                  Expanded(
-                    child: DespachoDato(etiqueta: 'Unidades', valor: '$unidades'),
-                  ),
-                  Expanded(
-                    child: DespachoDato(etiqueta: 'Verificadas', valor: '$verificadas/$unidades'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: unidades > 0 ? verificadas / unidades : 0,
-                  minHeight: 6,
-                  color: verde,
-                  backgroundColor: scheme.surfaceContainerHighest,
-                  semanticsLabel: 'Unidades verificadas',
-                ),
-              ),
-              if (tiempo != null) ...[
-                const SizedBox(height: 8),
-                Text(tiempo, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
-              ],
+              const SizedBox(height: 12),
+              _avance(context, color),
               if (data.preparando && data.incidenciasAbiertas > 0) ...[
                 const SizedBox(height: 12),
                 DespachoAvisoDetenido(abiertas: data.incidenciasAbiertas),
               ],
-              if (motivo != null) ...[
-                const SizedBox(height: 8),
-                Text(motivo, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
-              ],
-              const AppSectionTitle('Lista de productos'),
-              if (data.productos.isEmpty)
+              Divider(height: 32, color: scheme.outlineVariant),
+              _tituloProductos(context),
+              if (productos.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 24),
                   child: Text(
-                    'La venta no tiene productos para despachar.',
+                    data.productos.isEmpty
+                        ? 'La venta no tiene productos para despachar.'
+                        : 'Ningún producto coincide con la búsqueda.',
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
                   ),
                 )
               else
-                for (final p in data.productos)
+                for (final p in productos)
                   _FilaProducto(producto: p, porPreparar: porPreparar, onTap: porPreparar ? null : () => onAbrir(p)),
             ],
           ),
         ),
+        // Por qué "Finalizar" está apagado, junto al botón.
+        if (motivo != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+            child: Text(
+              motivo,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ),
         _pie(),
       ],
     );
