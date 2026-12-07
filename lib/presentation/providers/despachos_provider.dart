@@ -46,6 +46,11 @@ class DespachosProvider extends ChangeNotifier {
   bool conIncidencias = false;
   FiltrosDespachos filtros = const FiltrosDespachos();
 
+  /// En "Listos" y "En camino" (video del cliente): la pestaña de modalidad (`null`: Todos) y, en Delivery o Agencia,
+  /// el distrito o la agencia elegidos.
+  ModalidadDespacho? pestana;
+  String? _lugar;
+
   /// Se llama cuando cambia la sesión: al cambiar de empresa o de usuario se descarta todo. No notifica.
   void syncSession(SessionContextEntity? session) {
     final companyId = session?.company.id;
@@ -63,6 +68,7 @@ class DespachosProvider extends ChangeNotifier {
     estado = null;
     conIncidencias = false;
     filtros = const FiltrosDespachos();
+    _sinPestana();
   }
 
   bool _isExpired(Failure failure) {
@@ -103,20 +109,62 @@ class DespachosProvider extends ChangeNotifier {
   void filtrarEstado(EstadoDespacho e) {
     conIncidencias = false;
     estado = estado == e ? null : e;
+    _sinPestana();
     notifyListeners();
   }
 
   void verTodos() {
     estado = null;
     conIncidencias = false;
+    _sinPestana();
     notifyListeners();
   }
 
   void alternarIncidencias() {
     estado = null;
     conIncidencias = !conIncidencias;
+    _sinPestana();
     notifyListeners();
   }
+
+  void _sinPestana() {
+    pestana = null;
+    _lugar = null;
+  }
+
+  void verPestana(ModalidadDespacho? m) {
+    pestana = m;
+    _lugar = null;
+    notifyListeners();
+  }
+
+  void verLugar(String? lugar) {
+    _lugar = lugar;
+    notifyListeners();
+  }
+
+  /// "Listos" y "En camino" llevan pestañas por modalidad y el total de bultos.
+  bool get conPestanas => !conIncidencias && (estado == EstadoDespacho.listo || estado == EstadoDespacho.enCamino);
+
+  /// Lo del estado elegido, antes de la pestaña: lo que cuentan el título y las pestañas.
+  List<FilaDespacho> get delEstado => filtradas.where((f) => f.estado == estado).toList();
+
+  List<FilaDespacho> get dePestana =>
+      pestana == null ? delEstado : delEstado.where((f) => f.modalidad == pestana).toList();
+
+  /// Los distritos (Delivery) o las agencias (Agencia) de la pestaña con su cuenta, en orden alfabético.
+  Map<String, int> get lugares {
+    if (!conPestanas || (pestana != ModalidadDespacho.delivery && pestana != ModalidadDespacho.agencia)) return const {};
+    final cuenta = <String, int>{};
+    for (final f in dePestana) {
+      final d = f.destino;
+      if (d != null) cuenta[d] = (cuenta[d] ?? 0) + 1;
+    }
+    return {for (final k in cuenta.keys.toList()..sort()) k: cuenta[k]!};
+  }
+
+  /// El distrito o la agencia elegidos; si al actualizar ya no queda ninguno de ahí, vuelve a todos.
+  String? get lugar => lugares.containsKey(_lugar) ? _lugar : null;
 
   /// Cambia los filtros; si cambiaron las fechas, se pide de nuevo al servidor.
   Future<void> setFiltros(FiltrosDespachos nuevos) async {
@@ -136,8 +184,13 @@ class DespachosProvider extends ChangeNotifier {
         return true;
       }).toList();
 
-  /// Lo que se ve en la lista: lo filtrado y, además, el estado elegido o solo los que están en "Incidencia".
+  /// Lo que se ve en la lista: lo filtrado y, además, el estado elegido (en Listos y En camino, con su pestaña y su
+  /// distrito o agencia) o solo los que están en "Incidencia".
   List<FilaDespacho> get filas {
+    if (conPestanas) {
+      final l = lugar;
+      return l == null ? dePestana : dePestana.where((f) => f.destino == l).toList();
+    }
     final base = filtradas;
     if (conIncidencias) return base.where((f) => f.estado == EstadoDespacho.incidencia).toList();
     if (estado != null) return base.where((f) => f.estado == estado).toList();

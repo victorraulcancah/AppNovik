@@ -459,11 +459,6 @@ class SaleFormEntity {
   double get total =>
       roundMoney(lines.fold<double>(0, (sum, l) => sum + l.subtotalConDto));
 
-  /// Venta en S/ 0 porque todas sus líneas tienen 100% de descuento (un regalo): se puede emitir
-  /// igual (pedido del cliente). Como cada línea exige precio, un total 0 solo sale de descuentos.
-  bool get descuentoTotal =>
-      lines.isNotEmpty && total == 0 && lines.every((l) => l.subtotal > 0 && l.subtotalConDto == 0);
-
   /// Lo que vale la venta en soles (con el tipo de cambio si es en dólares).
   double get totalEnSoles => dolares ? roundMoney(total * (tipoCambio ?? 1)) : total;
 }

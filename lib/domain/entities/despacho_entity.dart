@@ -116,6 +116,9 @@ class FilaDespacho {
   /// `PEN` o `USD`.
   final String? moneda;
   final int? bultos;
+
+  /// Peso en kg que quedó al embalar (`null`: sin peso).
+  final double? peso;
   final String? chofer;
 
   /// La orden de despacho (D001-0006): existe desde que se confirma.
@@ -155,6 +158,7 @@ class FilaDespacho {
     required this.devuelto,
     required this.incidencias,
     this.etapa,
+    this.peso,
   });
 
   String get simbolo => moneda == 'USD' ? r'$' : 'S/';

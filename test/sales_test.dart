@@ -330,6 +330,7 @@ SaleFormEntity _form({
   List<SaleLineEntity>? lines,
   SaleDelivery delivery = SaleDelivery.inmediata,
   DateTime? fechaEmision,
+  int? priceListId,
 }) {
   final items = lines ?? [SaleLineEntity(product: _product(), cantidad: 2, precio: 50)];
   final total = items.fold<double>(0, (sum, l) => sum + l.subtotal);
@@ -341,6 +342,7 @@ SaleFormEntity _form({
     payments: payments ?? [SalePaymentEntity(paymentMethodId: 2, monto: total)],
     delivery: delivery,
     fechaEmision: fechaEmision,
+    priceListId: priceListId,
     lines: items,
   );
 }
@@ -553,9 +555,12 @@ void main() {
       expect(CreateSaleUseCase.validate(_form(payments: [])), 'Elige la forma de pago');
     });
 
-    test('con descuento del 100% se puede emitir en S/ 0 (y a crédito sin usar la línea)', () {
+    test('con descuento del 100% se puede vender y cotizar en S/ 0 (y a crédito sin usar la línea)', () {
       final regalo = [SaleLineEntity(product: _product(), cantidad: 1, precio: 350, dto: 100)];
-      expect(_form(lines: regalo).descuentoTotal, isTrue);
+      expect(
+        CreateSaleUseCase.validate(_form(tipo: SaleDocumentType.cotizacion, priceListId: 10, lines: regalo)),
+        isNull,
+      );
       expect(
         CreateSaleUseCase.validate(
           _form(lines: regalo, payments: const [SalePaymentEntity(paymentMethodId: 2, monto: 0)]),
@@ -572,9 +577,6 @@ void main() {
         ),
         isNull,
       );
-      // Sin descuento total, el S/ 0 sigue sin valer.
-      final sinPrecio = [SaleLineEntity(product: _product(), cantidad: 1, precio: 350, dto: 50)];
-      expect(_form(lines: sinPrecio).descuentoTotal, isFalse);
     });
 
     test('los pagos deben tener monto y sumar el total de la venta', () {

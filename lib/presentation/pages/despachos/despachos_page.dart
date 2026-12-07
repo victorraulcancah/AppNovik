@@ -18,6 +18,7 @@ import 'despacho_incidencia_sheet.dart';
 import 'despacho_info_sheet.dart';
 import 'despacho_orden.dart';
 import 'despacho_preparacion_page.dart';
+import 'despacho_reparto.dart';
 import 'despacho_reportes_view.dart';
 
 export 'despacho_almacen_comun.dart' show nombrePropio;
@@ -225,6 +226,7 @@ class _DespachosLista extends StatelessWidget {
       children: [
         _EstadosTiles(provider: p),
         _ChipsVista(provider: p),
+        if (p.data != null && p.conPestanas) DespachoPestanas(provider: p),
       ],
     );
     final data = p.data;
@@ -252,6 +254,10 @@ class _DespachosLista extends StatelessWidget {
       emptyIcon: Icons.local_shipping_outlined,
       emptyTitle: p.conIncidencias
           ? 'Sin pedidos en incidencia'
+          : p.conPestanas && p.pestana != null
+          ? 'Sin pedidos de ${p.pestana!.lista.toLowerCase()}'
+          : p.estado == EstadoDespacho.enCamino
+          ? 'Sin pedidos en camino'
           : p.estado != null
           ? 'Sin pedidos en ${p.estado!.titulo.toLowerCase()}'
           : 'No hay pedidos por despachar',
@@ -260,8 +266,12 @@ class _DespachosLista extends StatelessWidget {
           : (p.filtros.fechas == null ? 'Se ven los pedidos en curso y los entregados de hoy.' : null),
       onRefresh: p.refresh,
       bottomPadding: 96,
-      itemBuilder: (context, f, _) =>
-          _DespachoCard(fila: f, lista: data, estadoFiltro: p.conIncidencias ? null : p.estado),
+      itemBuilder: (context, f, _) => _DespachoCard(
+        fila: f,
+        lista: data,
+        estadoFiltro: p.conIncidencias ? null : p.estado,
+        conDestino: p.pestana != null,
+      ),
     );
   }
 }
@@ -365,7 +375,8 @@ class _ChipsVista extends StatelessWidget {
     final cargando = p.data == null;
     final abiertas = cargando ? 0 : p.incidenciasAbiertas;
     final scheme = Theme.of(context).colorScheme;
-    const ambar = Color(0xFFD97706);
+    // Más oscuro en claro, como en el diseño del cliente: se lee mejor sobre el fondo.
+    final ambar = Theme.of(context).brightness == Brightness.dark ? const Color(0xFFD97706) : const Color(0xFFB45309);
     final filtrado = p.estado != null || p.conIncidencias;
     final titulo = p.conIncidencias ? 'Incidencias' : (p.estado?.titulo ?? 'Todos');
 
@@ -398,7 +409,8 @@ class _ChipsVista extends StatelessWidget {
                 children: [
                   Flexible(
                     child: Text(
-                      cargando ? titulo : '$titulo (${p.filas.length})',
+                      // En Listos y En camino, todos los del estado aunque se vea una pestaña (diseño del cliente).
+                      cargando ? titulo : '$titulo (${p.conPestanas ? p.delEstado.length : p.filas.length})',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -482,15 +494,21 @@ class EstadoDespachoBadge extends StatelessWidget {
 /// derecha la modalidad (con el destino si no es Delivery). En medio, el avance de la preparación y el responsable
 /// (con los bultos y "Por cobrar": al filtrar En camino o Entregados, y siempre para el chofer). Abajo, la orden de
 /// despacho (D001), el estado (en "Todos"), ⚠ incidencias y "Devuelto", y el botón de lo que toca: Completar datos,
-/// Preparar, Continuar, Resolver o Ver detalle. El número del documento abre la venta (como en la web, menos para el
-/// chofer, el auxiliar y el jefe de almacén).
+/// Preparar, Continuar, Resolver, Detalle o Ver detalle. El número del documento abre la venta (como en la web, menos
+/// para el chofer, el auxiliar y el jefe de almacén). Filtrando Listos o En camino, lo del medio son las tres filas de
+/// [DespachoDatosReparto].
 class _DespachoCard extends StatelessWidget {
   final FilaDespacho fila;
   final ListaDespachos lista;
 
   /// Estado elegido en las tarjetas (las columnas de la web dependen de él).
   final EstadoDespacho? estadoFiltro;
-  const _DespachoCard({required this.fila, required this.lista, required this.estadoFiltro});
+
+  /// En Listos o En camino con una pestaña de modalidad: se muestra el distrito o la agencia.
+  final bool conDestino;
+  const _DespachoCard({required this.fila, required this.lista, required this.estadoFiltro, required this.conDestino});
+
+  bool get _reparto => estadoFiltro == EstadoDespacho.listo || estadoFiltro == EstadoDespacho.enCamino;
 
   static final _fecha = DateFormat('dd/MM/yy');
 
@@ -542,15 +560,28 @@ class _DespachoCard extends StatelessWidget {
     }
   }
 
-  /// Los tres puntitos de la web: Registrar incidencia, Devolver para corrección, Regresar a Listo y Ver ruta (Waze o
-  /// Google Maps). Sin "Información de despacho" ni "Ver productos": repetían lo que abre el ojito (pedido del cliente).
+  bool get _conIncidencia =>
+      (lista.puedePreparar &&
+          const [EstadoDespacho.preparando, EstadoDespacho.listo, EstadoDespacho.enCamino].contains(fila.estado)) ||
+      (lista.esChofer && fila.estado == EstadoDespacho.enCamino);
+
+  /// El ⋮ de En camino abre un panel (diseño del cliente), no la lista de opciones.
+  Future<void> _panelEnCamino(BuildContext context) async {
+    final key = await showAccionesEnCamino(
+      context,
+      documento: fila.documento,
+      cliente: fila.cliente,
+      incidencia: _conIncidencia,
+      regresar: lista.puedePreparar,
+      ruta: fila.ruta != null,
+    );
+    if (key != null && context.mounted) await _accion(context, key);
+  }
+
+  /// Los tres puntitos de los demás estados, como en la web: Registrar incidencia y Devolver para corrección. Sin
+  /// "Información de despacho" ni "Ver productos": repetían lo que abre el ojito (pedido del cliente).
   List<PopupMenuEntry<String>> _menu() {
     final f = fila;
-    final enCamino = f.estado == EstadoDespacho.enCamino;
-    final conIncidencia =
-        (lista.puedePreparar &&
-            const [EstadoDespacho.preparando, EstadoDespacho.listo, EstadoDespacho.enCamino].contains(f.estado)) ||
-        (lista.esChofer && enCamino);
     PopupMenuItem<String> item(String key, IconData icon, String label, Color color, {bool texto = false}) =>
         PopupMenuItem(
           value: key,
@@ -565,16 +596,10 @@ class _DespachoCard extends StatelessWidget {
           ),
         );
     return [
-      if (conIncidencia)
+      if (_conIncidencia)
         item('incidencia', Icons.warning_amber_rounded, 'Registrar incidencia', const Color(0xFFF59E0B)),
       if (lista.puedePreparar && f.estado == EstadoDespacho.porPreparar)
         item('devolver', Icons.undo, 'Devolver para corrección', const Color(0xFFEA580C), texto: true),
-      if (lista.puedePreparar && enCamino) item('regresar', Icons.undo, 'Regresar a Listo', const Color(0xFF0284C7)),
-      if (enCamino && f.ruta != null) ...[
-        const PopupMenuDivider(),
-        item('waze', Icons.navigation_outlined, 'Ver ruta · Abrir en Waze', const Color(0xFF0EA5E9)),
-        item('maps', Icons.map_outlined, 'Ver ruta · Abrir en Google Maps', const Color(0xFF16A34A)),
-      ],
     ];
   }
 
@@ -656,7 +681,7 @@ class _DespachoCard extends StatelessWidget {
           : (texto: 'Ver incidencias', principal: false),
       EstadoDespacho.porPreparar when lista.puedePreparar => (texto: 'Preparar', principal: true),
       EstadoDespacho.preparando when lista.puedePreparar => (texto: 'Continuar', principal: true),
-      _ => (texto: 'Ver detalle', principal: false),
+      _ => (texto: _reparto ? 'Detalle' : 'Ver detalle', principal: false),
     };
   }
 
@@ -719,13 +744,23 @@ class _DespachoCard extends StatelessWidget {
                             ),
                     ),
                     if (f.fecha != null) Text(_fecha.format(f.fecha!), style: tenue),
-                    PopupMenuButton<String>(
-                      tooltip: 'Más acciones',
-                      enabled: menu.isNotEmpty,
-                      icon: const Icon(Icons.more_vert),
-                      itemBuilder: (_) => menu,
-                      onSelected: (k) => _accion(context, k),
-                    ),
+                    if (f.estado == EstadoDespacho.enCamino)
+                      IconButton(
+                        tooltip: 'Más acciones',
+                        icon: const Icon(Icons.more_vert),
+                        // Sin nada que hacer (un vendedor sin dirección de ruta), apagado.
+                        onPressed: _conIncidencia || lista.puedePreparar || f.ruta != null
+                            ? () => _panelEnCamino(context)
+                            : null,
+                      )
+                    else
+                      PopupMenuButton<String>(
+                        tooltip: 'Más acciones',
+                        enabled: menu.isNotEmpty,
+                        icon: const Icon(Icons.more_vert),
+                        itemBuilder: (_) => menu,
+                        onSelected: (k) => _accion(context, k),
+                      ),
                   ],
                 ),
                 Padding(
@@ -740,8 +775,15 @@ class _DespachoCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
                         ),
+                      // Listos y En camino (diseño del cliente): también el chofer ve el nombre del ejecutivo.
+                      if (_reparto)
+                        DespachoDatosReparto(
+                          fila: f,
+                          ejecutivo: f.ejecutivo == null ? null : nombrePropio(nombreEInicial(f.ejecutivo!)),
+                          conDestino: conDestino,
+                        ),
                       // El ejecutivo comercial (el vendedor) con el ícono de persona; la modalidad a la derecha.
-                      if (ejecutivo != null || modalidad.isNotEmpty)
+                      if (!_reparto && (ejecutivo != null || modalidad.isNotEmpty))
                         Padding(
                           padding: const EdgeInsets.only(top: 8),
                           child: Row(
@@ -781,7 +823,7 @@ class _DespachoCard extends StatelessWidget {
                           ),
                         ),
                       // El avance de la preparación y quién la lleva.
-                      if (avance != null || detalle.isNotEmpty || cobro != null) ...[
+                      if (!_reparto && (avance != null || detalle.isNotEmpty || cobro != null)) ...[
                         linea,
                         if (avance != null) _avance(context, avance),
                         if (detalle.isNotEmpty || cobro != null)
@@ -858,7 +900,8 @@ class _DespachoCard extends StatelessWidget {
                             principal: boton.principal,
                             onPressed: () => _abrir(context),
                           );
-                          if (c.maxWidth < MediaQuery.textScalerOf(context).scale(260)) {
+                          // "Detalle" es corto: entra al lado de la orden aun con letra grande.
+                          if (c.maxWidth < MediaQuery.textScalerOf(context).scale(_reparto ? 220 : 260)) {
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [

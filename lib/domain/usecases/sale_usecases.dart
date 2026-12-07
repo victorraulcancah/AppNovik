@@ -98,7 +98,6 @@ class CreateSaleUseCase {
       if (form.reservarStock && form.vencimientoStock == null) {
         return 'Indica hasta qué día se reserva el stock';
       }
-      if (form.total <= 0) return 'El total de la cotización debe ser mayor a 0';
       return null;
     }
 
@@ -113,8 +112,8 @@ class CreateSaleUseCase {
         return 'No se puede emitir boleta sin documento para montos de S/700 o más';
       }
     }
-    // En 0 solo si es por descuento del 100% en todo (pedido del cliente: notas de venta de regalo).
-    if (form.total <= 0 && !form.descuentoTotal) return 'El total de la venta debe ser mayor a 0';
+    // Sin exigir un total mayor a 0 (pedido del cliente: regalos con 100% de descuento), ni aquí ni al cotizar: como
+    // la web, lo que se deba rechazar lo dice el servidor.
     return withPayments ? validatePayments(form) : null;
   }
 
