@@ -373,7 +373,10 @@ class DespachoFilaDetalle extends StatelessWidget {
 class DespachoBotonSalida extends StatelessWidget {
   final String texto;
   final VoidCallback? onPressed;
-  const DespachoBotonSalida({super.key, required this.texto, required this.onPressed});
+
+  /// Mientras se envía: sin poder tocarlo y con la rueda.
+  final bool cargando;
+  const DespachoBotonSalida({super.key, required this.texto, required this.onPressed, this.cargando = false});
 
   @override
   Widget build(BuildContext context) {
@@ -394,18 +397,20 @@ class DespachoBotonSalida extends StatelessWidget {
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
-            onPressed: onPressed,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                // En una línea: en un teléfono angosto se achica.
-                Flexible(
-                  child: FittedBox(fit: BoxFit.scaleDown, child: Text(texto, maxLines: 1)),
-                ),
-                const SizedBox(width: 8),
-                const Icon(Icons.arrow_forward, size: 18),
-              ],
-            ),
+            onPressed: cargando ? null : onPressed,
+            child: cargando
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4))
+                : Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      // En una línea: en un teléfono angosto se achica.
+                      Flexible(
+                        child: FittedBox(fit: BoxFit.scaleDown, child: Text(texto, maxLines: 1)),
+                      ),
+                      const SizedBox(width: 8),
+                      const Icon(Icons.arrow_forward, size: 18),
+                    ],
+                  ),
           ),
         ),
       ),

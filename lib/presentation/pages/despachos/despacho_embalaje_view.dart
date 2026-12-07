@@ -17,6 +17,7 @@ import 'despacho_comprobante.dart';
 import 'despacho_detalle_view.dart';
 import 'despacho_etiquetas.dart';
 import 'despacho_salida_entrega.dart';
+import 'despacho_traslado_sheet.dart';
 
 enum _Guardado { si, guardando, no }
 
