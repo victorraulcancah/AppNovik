@@ -163,6 +163,7 @@ Módulo **Inicio**: el Dashboard de la web. Siempre aparece (no depende de un m�
 - **Éxito** (`AppSuccessCheck`, `showSuccessSnack`): al registrar una venta o cotización el modal muestra un check que se dibuja y vibra; al crear o editar un cliente, crear una guía o nota de crédito y subir archivos, el aviso lleva el mismo check.
 - **Estados vacíos y de error**: ícono en un círculo de color (de la marca, o de error en los "no se pudo cargar") con entrada suave.
 - **Sin conexión** (`AppConnectionBanner`, `ConnectionMonitor`): si una petición falla por la red, sale un aviso rojo arriba de toda la app; se quita solo cuando el servidor vuelve a responder. Solo reconoce las peticiones que pasan por `sendApiRequest`; el login tiene su propio mensaje.
+- **Barra del teléfono** (`AppSystemBarSpace`, en `main.dart`): toda la app termina sobre la barra de botones o de gestos de Android (desde Android 15 se dibujaba debajo y tapaba el final de las pantallas y de las hojas). La franja va del color de la navegación; con el teclado abierto no ocupa nada. Las pantallas y hojas nuevas no tienen que hacer nada.
 
 ### Estado de Productos
 
