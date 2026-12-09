@@ -188,7 +188,9 @@ void main() {
 
   testWidgets('listo: mismo formato, sin chofer todavía y con el embalaje editable', (tester) async {
     final repo = await _pantalla(tester, _Repo(estado: 'listo'));
-    expect(find.text('Marcar en camino'), findsOneWidget);
+    // Sin "En camino": de Listo se entrega directo, también en delivery.
+    expect(find.text('Marcar entregado'), findsOneWidget);
+    expect(find.text('Marcar en camino'), findsNothing);
     expect(find.text('Chofer responsable'), findsNothing);
 
     await tester.tap(find.text('Editar'));

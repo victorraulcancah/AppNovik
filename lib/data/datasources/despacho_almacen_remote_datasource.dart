@@ -38,8 +38,6 @@ abstract class DespachoAlmacenRemoteDataSource {
 
   Future<Uint8List> getEtiquetas(String token, int saleId, DespachoFormatoEtiqueta formato);
 
-  Future<String?> enCamino(String token, int saleId, {int? choferId, String? repartidor, String? seguimiento});
-
   Future<String?> entregado(String token, int saleId, DespachoEntrega entrega);
 
   /// PDF del comprobante de la agencia de un pedido entregado.
@@ -123,10 +121,6 @@ class DespachoAlmacenRemoteDataSourceImpl implements DespachoAlmacenRemoteDataSo
   Future<Uint8List> getEtiquetas(String token, int saleId, DespachoFormatoEtiqueta formato) => sendApiBytes(
     () => client.get(_uri(saleId, '/etiquetas', {'formato': formato.key}), headers: ApiConstants.authHeaders(token)),
   );
-
-  @override
-  Future<String?> enCamino(String token, int saleId, {int? choferId, String? repartidor, String? seguimiento}) =>
-      _post(token, saleId, '/en-camino', {'chofer_id': choferId, 'repartidor': repartidor, 'seguimiento': seguimiento});
 
   @override
   Future<String?> entregado(String token, int saleId, DespachoEntrega entrega) =>

@@ -70,18 +70,6 @@ class DespachoAlmacenRepositoryImpl with TokenGuard implements DespachoAlmacenRe
       withToken((token) => remoteDataSource.getEtiquetas(token, saleId, formato));
 
   @override
-  Future<Either<Failure, String?>> enCamino(int saleId, {int? choferId, String? repartidor, String? seguimiento}) =>
-      withToken(
-        (token) => remoteDataSource.enCamino(
-          token,
-          saleId,
-          choferId: choferId,
-          repartidor: repartidor,
-          seguimiento: seguimiento,
-        ),
-      );
-
-  @override
   Future<Either<Failure, String?>> entregado(int saleId, DespachoEntrega entrega) =>
       withToken((token) => remoteDataSource.entregado(token, saleId, entrega));
 
