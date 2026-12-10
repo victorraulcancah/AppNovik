@@ -23,19 +23,22 @@ import 'despacho_reportes_view.dart';
 
 export 'despacho_almacen_comun.dart' show nombrePropio;
 
-/// Roles de la web (`GestionDespachosController`): los privilegiados ven todo; almacén prepara; el chofer reparte.
-const _rolesPrivilegiados = ['Admin Global', 'Ceo Empresa', 'Admin Empresa', 'Contador', 'JEFE COMERCIAL'];
+/// Roles de la web (`GestionDespachosController`): los privilegiados hacen todo; almacén prepara; el chofer reparte;
+/// contabilidad y los demás roles solo miran (pedido del cliente, 10/12).
+const _rolesPrivilegiados = ['Admin Global', 'Ceo Empresa', 'Admin Empresa', 'JEFE COMERCIAL'];
 const _rolesAlmacen = ['jefe de almacén', 'auxiliar almacen', 'Almacenero'];
 const _rolChofer = 'CHOFER';
 
 bool _privilegiado(SessionContextEntity? s) => s != null && _rolesPrivilegiados.any(s.hasRole);
 
-/// Pestaña Reportes: privilegiados y jefe de almacén (como la web).
-bool despachosConReportes(SessionContextEntity? s) => _privilegiado(s) || (s?.hasRole('jefe de almacén') ?? false);
+/// Pestaña Reportes: privilegiados, contabilidad (solo la mira) y jefe de almacén (como la web).
+bool despachosConReportes(SessionContextEntity? s) =>
+    _privilegiado(s) || (s?.hasRole('Contador') ?? false) || (s?.hasRole('jefe de almacén') ?? false);
 
-/// Pestaña Ajustes (agencias de envío): privilegiados y quien no es de almacén ni chofer (como la web).
+/// Pestaña Ajustes (agencias de envío): privilegiados y vendedor que no es de almacén ni chofer (como la web).
 bool despachosConAjustes(SessionContextEntity? s) =>
-    s != null && (_privilegiado(s) || !(_rolesAlmacen.any(s.hasRole) || s.hasRole(_rolChofer)));
+    s != null &&
+    (_privilegiado(s) || (s.hasRole('Vendedor') && !(_rolesAlmacen.any(s.hasRole) || s.hasRole(_rolChofer))));
 
 /// Módulo Gestión de despachos (en la web, "Gestión Despachos"): los pedidos a despachar en sus 6 estados (por
 /// confirmar, por preparar, preparando, listo, en camino, entregado). Las tarjetas de estado cuentan y filtran; se

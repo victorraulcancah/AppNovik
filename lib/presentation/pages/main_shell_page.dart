@@ -43,9 +43,6 @@ class _AppModulo {
   final String? modulo;
   final String? exige;
 
-  /// Entradas que no son un módulo de la base y se ven por rol (como el menú de la web): con alguno de estos.
-  final List<String>? roles;
-
   const _AppModulo(
     this.slug,
     this.titulo,
@@ -55,13 +52,11 @@ class _AppModulo {
     this.permiso,
     this.modulo,
     this.exige,
-    this.roles,
   });
 
   /// ¿Lo ve este usuario?
   bool visiblePara(SessionContextEntity session) {
     if (siempre) return true;
-    if (roles != null) return roles!.any(session.hasRole);
     if (modulo != null) {
       return session.hasModule(modulo!) && (exige == null || session.can(exige!));
     }
@@ -150,13 +145,14 @@ const _catalogo = [
     Icons.attach_money_outlined,
     Icons.attach_money,
   ),
-  // Gestión de despachos: no es un módulo de la base; en la web el menú lo muestra a estos roles.
+  // Gestión de despachos: no es un módulo de la base; lo ven todos los usuarios (pedido del cliente, 10/12). Lo que
+  // puede hacer cada rol lo decide el servidor.
   _AppModulo(
     'gestion-despachos',
     'Despachos',
     Icons.local_shipping_outlined,
     Icons.local_shipping,
-    roles: ['Ceo Empresa', 'auxiliar almacen'],
+    siempre: true,
   ),
 ];
 
