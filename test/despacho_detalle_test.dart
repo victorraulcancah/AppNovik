@@ -188,9 +188,7 @@ void main() {
 
   testWidgets('listo: mismo formato, sin chofer todavía y con el embalaje editable', (tester) async {
     final repo = await _pantalla(tester, _Repo(estado: 'listo'));
-    // Sin "En camino": de Listo se entrega directo, también en delivery.
-    expect(find.text('Marcar entregado'), findsOneWidget);
-    expect(find.text('Marcar en camino'), findsNothing);
+    expect(find.text('Marcar en camino'), findsOneWidget);
     expect(find.text('Chofer responsable'), findsNothing);
 
     await tester.tap(find.text('Editar'));
@@ -200,6 +198,20 @@ void main() {
     await tester.pumpAndSettle();
     // El peso calculado sin tocar sigue siendo el calculado.
     expect(repo.guardados.single, (bultos: 5, peso: null));
+    expect(tester.takeException(), isNull);
+  });
+
+  // Confirmado por el cliente (10/12): todos van primero En camino, también el retiro en tienda.
+  testWidgets('retiro listo sale primero En camino: no se entrega directo', (tester) async {
+    await _pantalla(tester, _Repo(estado: 'listo', modalidad: 'tienda'));
+    expect(find.text('Marcar en camino'), findsOneWidget);
+    expect(find.text('Marcar entregado'), findsNothing);
+  });
+
+  testWidgets('retiro en camino: se puede entregar y se ve quién lo lleva', (tester) async {
+    await _pantalla(tester, _Repo(modalidad: 'tienda'));
+    expect(find.text('Marcar entregado'), findsOneWidget);
+    expect(find.text('Chofer responsable'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

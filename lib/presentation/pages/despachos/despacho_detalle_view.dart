@@ -369,7 +369,7 @@ class DespachoFilaDetalle extends StatelessWidget {
   }
 }
 
-/// El botón azul de lo que toca ("Marcar entregado"), fijo abajo.
+/// El botón azul de lo que toca ("Marcar en camino", "Marcar entregado"), fijo abajo.
 class DespachoBotonSalida extends StatelessWidget {
   final String texto;
   final VoidCallback? onPressed;

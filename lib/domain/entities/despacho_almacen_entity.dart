@@ -284,10 +284,19 @@ class DespachoEmbalaje {
   bool get editaBultos => editable || (puedePreparar && estado == EstadoDespacho.listo);
 }
 
-/// El último tramo del pedido: entregarse. Pasa de Listo a Entregado en cualquier modalidad, sin "En camino"
-/// (pedido del cliente, 09/12); "En camino" solo lo tienen los pedidos que ya habían salido.
+/// La acción del último tramo que le toca al pedido: salir (En camino) o entregarse. Todas las modalidades, también
+/// el retiro en tienda, pasan por En camino antes de entregarse (confirmado por el cliente, 10/12).
+enum DespachoAccionSalida { enCamino, entregado }
+
 extension DespachoEmbalajeSalida on DespachoEmbalaje {
-  bool get puedeEntregar => puedeRepartir && (estado == EstadoDespacho.listo || estado == EstadoDespacho.enCamino);
+  DespachoAccionSalida? get accionSalida {
+    if (!puedeRepartir) return null;
+    return switch (estado) {
+      EstadoDespacho.listo => DespachoAccionSalida.enCamino,
+      EstadoDespacho.enCamino => DespachoAccionSalida.entregado,
+      _ => null,
+    };
+  }
 }
 
 /// Formato de las etiquetas de despacho: A4 (dos por hoja) o ticket de 80 mm (una por etiqueta).

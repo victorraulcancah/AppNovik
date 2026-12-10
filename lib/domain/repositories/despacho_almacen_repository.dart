@@ -39,6 +39,10 @@ abstract class DespachoAlmacenRepository {
   /// PDF de las etiquetas (una por bulto) que arma el servidor.
   Future<Either<Failure, Uint8List>> getEtiquetas(int saleId, DespachoFormatoEtiqueta formato);
 
+  /// "En camino": con un chofer registrado ([choferId]) o el nombre de quien lo lleva ([repartidor]); en agencia,
+  /// el número de seguimiento.
+  Future<Either<Failure, String?>> enCamino(int saleId, {int? choferId, String? repartidor, String? seguimiento});
+
   Future<Either<Failure, String?>> entregado(int saleId, DespachoEntrega entrega);
 
   /// PDF del comprobante de la agencia de un pedido entregado.

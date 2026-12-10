@@ -17,6 +17,7 @@ import 'despacho_comprobante.dart';
 import 'despacho_detalle_view.dart';
 import 'despacho_etiquetas.dart';
 import 'despacho_salida_entrega.dart';
+import 'despacho_traslado_sheet.dart';
 
 enum _Guardado { si, guardando, no }
 
@@ -254,8 +255,10 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
     );
   }
 
-  Future<void> _salida(DespachoEmbalaje d) async {
-    final ok = await showDespachoEntregado(context, embalaje: d);
+  Future<void> _salida(DespachoEmbalaje d, DespachoAccionSalida accion) async {
+    final ok = accion == DespachoAccionSalida.enCamino
+        ? await showDespachoEnCamino(context, embalaje: d)
+        : await showDespachoEntregado(context, embalaje: d);
     if (!ok || !mounted) return;
     widget.onCambio();
     await _cargar();
@@ -430,11 +433,11 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
   Widget _detalle(BuildContext context, DespachoEmbalaje d) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final puedeEntregar = d.puedeEntregar;
+    final accion = d.accionSalida;
     final guia = d.guia;
     final n = d.bultos ?? 0;
     final agencia = d.detalle.modalidad == ModalidadDespacho.agencia;
-    // Los que se entregan directo desde Listo no pasan por "En camino": no tienen chofer ni hora de salida.
+    // Un retiro entregado antes de este cambio no pasó por "En camino": no tiene chofer ni hora de salida.
     final salio = d.estado == EstadoDespacho.enCamino || (d.estado == EstadoDespacho.entregado && d.enCaminoAt != null);
     Widget raya() => Divider(height: 20, color: scheme.outlineVariant);
 
@@ -533,10 +536,10 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
             ),
           ),
         ),
-        if (puedeEntregar)
+        if (accion != null)
           DespachoBotonSalida(
-            texto: 'Marcar entregado',
-            onPressed: _enviando ? null : () => _salida(d),
+            texto: accion == DespachoAccionSalida.enCamino ? 'Marcar en camino' : 'Marcar entregado',
+            onPressed: _enviando ? null : () => _salida(d, accion),
           ),
       ],
     );
