@@ -409,7 +409,9 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
                     ? 'Ya están todas las unidades'
                     : widget.editable
                     ? 'Escanear o ingresar serie'
-                    : 'Sin más series',
+                    : _series.isEmpty
+                    ? 'Sin series escaneadas'
+                    : 'Series registradas',
                 prefijo: const Icon(Icons.pin_outlined),
               ),
             ),
@@ -484,9 +486,9 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
               secundario: 'Volver',
               iconoSecundario: Icons.arrow_back,
               onSecundario: _volver,
-              principal: widget.editable ? 'Confirmar producto' : null,
+              principal: 'Confirmar producto',
               iconoPrincipal: Icons.check,
-              onPrincipal: () => _guardar(confirmar: true),
+              onPrincipal: widget.editable ? () => _guardar(confirmar: true) : null,
               cargando: _guardando,
             ),
           ],

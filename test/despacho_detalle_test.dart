@@ -98,13 +98,13 @@ void main() {
   testWidgets('en camino por agencia: el detalle del diseño del cliente', (tester) async {
     await _pantalla(tester, _Repo());
     for (final texto in [
-      'Envío por agencia',
+      'Envío a agencia',
       'En camino',
-      'Castillo Gonzales Dany David',
-      'RUC: 10182228511',
+      'CASTILLO GONZALES DANY DAVID',
+      '10182228511',
       '999 000 000',
-      'Flores SAC',
-      'Sede Piura',
+      'FLORES SAC',
+      'SEDE PIURA',
       'Pago en destino',
       'Recojo en agencia',
       'Dirección de la agencia en Lima',

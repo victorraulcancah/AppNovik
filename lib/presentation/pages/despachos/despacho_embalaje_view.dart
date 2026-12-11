@@ -444,7 +444,8 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
                   DespachoAvisoDetenido(abiertas: d.incidenciasAbiertas),
                   const SizedBox(height: 12),
                 ],
-                DespachoEnvioCard(d: d),
+                // La misma tarjeta del paso 2, con el estado (pedido del cliente, 11/12).
+                _DatosDelVendedor(d: d.detalle, estado: DespachoEstadoPill(estado: d.estado)),
                 const SizedBox(height: 12),
                 DespachoEmbalajeInfo(d: d, onEditar: d.editaBultos ? () => _editarEmbalaje(d) : null),
                 if (salio) ...[raya(), DespachoSalidaInfo(d: d)],
@@ -817,10 +818,13 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
 }
 
 /// Lo que registró el vendedor, según la modalidad, en la tarjeta del PDF del cliente: el receptor (RUC y teléfono
-/// lado a lado), adónde va y lo que se cobra o quién paga el flete.
+/// lado a lado), adónde va y lo que se cobra o quién paga el flete. Es la del paso 2 y la del "Detalle de despacho".
 class _DatosDelVendedor extends StatelessWidget {
   final DespachoDetalle d;
-  const _DatosDelVendedor({required this.d});
+
+  /// Solo en el detalle: el estado junto al título; además el teléfono llama y salen los datos que ya se usaban ahí.
+  final Widget? estado;
+  const _DatosDelVendedor({required this.d, this.estado});
 
   static String? _con(String? texto) => texto == null || texto.trim().isEmpty ? null : texto.trim();
 
@@ -921,7 +925,12 @@ class _DatosDelVendedor extends StatelessWidget {
         children: [
           dato('Cliente / Consignatario', d.receptor),
           const SizedBox(height: 8),
-          dosColumnas(dato('RUC / DNI', d.documento), dato('Teléfono', d.telefono)),
+          dosColumnas(
+            dato('RUC / DNI', d.documento),
+            estado != null && _con(d.telefono) != null
+                ? InkWell(onTap: () => llamarDespacho(context, d.telefono!), child: dato('Teléfono', d.telefono))
+                : dato('Teléfono', d.telefono),
+          ),
         ],
       ),
       if (agencia) ...[
@@ -960,9 +969,24 @@ class _DatosDelVendedor extends StatelessWidget {
       ],
       if (d.modalidad == ModalidadDespacho.delivery) ...[direccion(), cobro()],
       if (d.modalidad == ModalidadDespacho.tienda) ...[
-        fila('Punto de retiro', _con(d.almacen) ?? '—'),
+        Column(
+          children: [
+            fila('Punto de retiro', _con(d.almacen) ?? '—'),
+            if (estado != null && _con(d.fechaEntrega) != null) fila('Fecha de retiro', d.fechaEntrega!),
+          ],
+        ),
         cobro(),
       ],
+      // De dónde sale por agencia: lo mira quien lo lleva.
+      if (estado != null && agencia)
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.location_on_outlined, size: 16, color: scheme.onSurfaceVariant),
+            const SizedBox(width: 8),
+            Expanded(child: dato('Dirección de la agencia en Lima', d.agenciaDireccionOrigen ?? 'Pendiente de registrar')),
+          ],
+        ),
       if (_con(d.indicaciones) case final i?)
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -994,6 +1018,7 @@ class _DatosDelVendedor extends StatelessWidget {
               Expanded(
                 child: Text(titulo, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
               ),
+              ?estado,
             ],
           ),
           for (final bloque in bloques) ...[const Divider(height: 22), bloque],

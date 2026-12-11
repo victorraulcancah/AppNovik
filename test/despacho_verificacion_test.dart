@@ -95,6 +95,9 @@ void main() {
     expect(find.text('Sin código escaneado'), findsOneWidget);
     expect(find.text('Escanear o ingresar código'), findsNothing);
     expect(find.byTooltip('Escanear código de barras'), findsNWidgets(2));
+    // "Confirmar producto" también está, apagado.
+    final confirmar = find.ancestor(of: find.text('Confirmar producto'), matching: find.bySubtype<ButtonStyleButton>());
+    expect(tester.widget<ButtonStyleButton>(confirmar).onPressed, isNull);
     for (final boton in tester.widgetList<IconButton>(find.byType(IconButton))) {
       if (boton.tooltip == 'Escanear código de barras' || boton.tooltip == 'Agregar serie') {
         expect(boton.onPressed, isNull);
