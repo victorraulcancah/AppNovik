@@ -167,8 +167,10 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
       padding: const EdgeInsets.only(left: 8),
       child: BarcodeScanButton(
         onScanned: onScanned,
+        enabled: widget.editable,
         style: IconButton.styleFrom(
           fixedSize: const Size(48, 48),
+          disabledBackgroundColor: scheme.primaryContainer.withValues(alpha: 0.5),
           backgroundColor: scheme.primaryContainer,
           foregroundColor: scheme.onPrimaryContainer,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -368,7 +370,7 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
               onSubmitted: (_) => _serieFoco.requestFocus(),
               decoration: _campo(
                 context,
-                hint: 'Escanear o ingresar código',
+                hint: widget.editable ? 'Escanear o ingresar código' : 'Sin código escaneado',
                 prefijo: const Icon(CupertinoIcons.barcode),
                 sufijo: _codigoOk
                     ? Icon(Icons.check_circle, color: verde)
@@ -377,11 +379,10 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
               ),
             ),
           ),
-          if (widget.editable)
-            _escanear(context, (code) {
-              _codigo.text = code.trim();
-              _alCambiarCodigo();
-            }),
+          _escanear(context, (code) {
+            _codigo.text = code.trim();
+            _alCambiarCodigo();
+          }),
         ],
       ),
       _seccion(
@@ -390,44 +391,47 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
         derecha: _aviso ?? '${_series.length} de $_total registrados',
         colorDerecha: _aviso == null ? null : scheme.error,
       ),
-      if (widget.editable) ...[
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                key: const Key('numero-serie'),
-                controller: _serie,
-                focusNode: _serieFoco,
-                enabled: !completas && !_guardando,
-                maxLength: 100,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => _agregarSerie(),
-                decoration: _campo(
-                  context,
-                  hint: completas ? 'Ya están todas las unidades' : 'Escanear o ingresar serie',
-                  prefijo: const Icon(Icons.pin_outlined),
-                ),
+      // Ya confirmado (o para quien solo mira) la pantalla es la misma, con los campos y botones apagados.
+      Row(
+        children: [
+          Expanded(
+            child: TextField(
+              key: const Key('numero-serie'),
+              controller: _serie,
+              focusNode: _serieFoco,
+              enabled: widget.editable && !completas && !_guardando,
+              maxLength: 100,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _agregarSerie(),
+              decoration: _campo(
+                context,
+                hint: completas
+                    ? 'Ya están todas las unidades'
+                    : widget.editable
+                    ? 'Escanear o ingresar serie'
+                    : 'Sin más series',
+                prefijo: const Icon(Icons.pin_outlined),
               ),
             ),
-            const SizedBox(width: 8),
-            IconButton(
-              tooltip: 'Agregar serie',
-              icon: const Icon(Icons.add),
-              // Celeste sin borde, como el de la cámara (ejemplo del cliente).
-              style: IconButton.styleFrom(
-                fixedSize: const Size(48, 48),
-                backgroundColor: scheme.primaryContainer,
-                disabledBackgroundColor: scheme.primaryContainer.withValues(alpha: 0.5),
-                foregroundColor: scheme.onSurface,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              onPressed: completas || _guardando ? null : _agregarSerie,
+          ),
+          const SizedBox(width: 8),
+          IconButton(
+            tooltip: 'Agregar serie',
+            icon: const Icon(Icons.add),
+            // Celeste sin borde, como el de la cámara (ejemplo del cliente).
+            style: IconButton.styleFrom(
+              fixedSize: const Size(48, 48),
+              backgroundColor: scheme.primaryContainer,
+              disabledBackgroundColor: scheme.primaryContainer.withValues(alpha: 0.5),
+              foregroundColor: scheme.onSurface,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
-            _escanear(context, completas ? (_) {} : _agregarSerie),
-          ],
-        ),
-        const SizedBox(height: 14),
-      ],
+            onPressed: !widget.editable || completas || _guardando ? null : _agregarSerie,
+          ),
+          _escanear(context, completas ? (_) {} : _agregarSerie),
+        ],
+      ),
+      const SizedBox(height: 14),
     ];
 
     return PopScope(

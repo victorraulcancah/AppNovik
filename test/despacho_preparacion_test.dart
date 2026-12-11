@@ -14,13 +14,16 @@ import 'support/screen_look.dart';
 // quién prepara y los minutos; "Productos" con su buscador.
 
 class _Repo implements DespachoAlmacenRepository {
+  final String estado;
+  _Repo(this.estado);
+
   @override
   Future<Either<Failure, DespachoPreparacion>> getPreparacion(int saleId) async => Either.right(
     despachoPreparacionFromJson({
       'venta': {'id': 1, 'documento': 'V001-7675'},
       'cliente': 'MARIA DEL PILAR MOSQUETA QUISPE',
       'modalidad': 'delivery',
-      'estado': 'preparando',
+      'estado': estado,
       'paso': 1,
       'inicio': DateTime.now().subtract(const Duration(minutes: 20)).toIso8601String(),
       'preparadoPor': 'GUSTAVO MIRANDA PUN',
@@ -46,11 +49,11 @@ Map<String, dynamic> _producto(int id, String codigo, String categoria, int cant
   'cantidad': cantidad,
 };
 
-Future<void> _pantalla(WidgetTester tester, ScreenLook look) async {
+Future<void> _pantalla(WidgetTester tester, ScreenLook look, {String estado = 'preparando'}) async {
   await prepareLook(tester, look);
   await tester.pumpWidget(
     Provider<DespachoAlmacenRepository>.value(
-      value: _Repo(),
+      value: _Repo(estado),
       child: lookApp(look, home: DespachoPreparacionPage(saleId: 1, documento: 'V001-7675', onCambio: () {})),
     ),
   );
@@ -102,6 +105,18 @@ void main() {
     await tester.tap(find.byTooltip('Cerrar buscador'));
     await tester.pumpAndSettle();
     expect(find.text('ST8.4'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('antes de comenzar, tocar "3 códigos" o la lupa abre el buscador', (tester) async {
+    await _pantalla(tester, const ScreenLook(scale: 1.0, size: Size(390, 1200)), estado: 'por_preparar');
+    expect(find.byType(TextFormField), findsNothing);
+    await tester.tap(find.text('3 códigos'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), 'ampli');
+    await tester.pumpAndSettle();
+    expect(find.text('EVO.1XXL'), findsOneWidget);
+    expect(find.text('ST8.4'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 typedef _Guardado = ({bool codigoOk, List<String> series, bool confirmar});
 
-Future<List<_Guardado>> _pantalla(WidgetTester tester) async {
+Future<List<_Guardado>> _pantalla(WidgetTester tester, {bool confirmado = false}) async {
   tester.view.physicalSize = const Size(400, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -16,7 +16,7 @@ Future<List<_Guardado>> _pantalla(WidgetTester tester) async {
       theme: AppTheme.light,
       home: Scaffold(
         body: DespachoVerificacionView(
-          producto: const DespachoProductoPreparacion(
+          producto: DespachoProductoPreparacion(
             productSaleId: 1,
             codigo: 'J-ST450',
             nombre: 'TWEETER',
@@ -27,10 +27,10 @@ Future<List<_Guardado>> _pantalla(WidgetTester tester) async {
             codBarra: '123456',
             cantidad: 2,
             codigoOk: false,
-            series: [],
-            verificado: false,
+            series: const [],
+            verificado: confirmado,
           ),
-          editable: true,
+          editable: !confirmado,
           onGuardar: ({required codigoOk, required series, required confirmar}) async {
             guardados.add((codigoOk: codigoOk, series: series, confirmar: confirmar));
             return true;
@@ -88,6 +88,19 @@ void main() {
     expect(guardados.single.codigoOk, isTrue);
     expect(guardados.single.series, ['SN-1']);
     expect(guardados.single.confirmar, isTrue);
+  });
+
+  testWidgets('ya confirmado, la misma pantalla con los campos y botones apagados', (tester) async {
+    await _pantalla(tester, confirmado: true);
+    expect(find.text('Sin código escaneado'), findsOneWidget);
+    expect(find.text('Escanear o ingresar código'), findsNothing);
+    expect(find.byTooltip('Escanear código de barras'), findsNWidgets(2));
+    for (final boton in tester.widgetList<IconButton>(find.byType(IconButton))) {
+      if (boton.tooltip == 'Escanear código de barras' || boton.tooltip == 'Agregar serie') {
+        expect(boton.onPressed, isNull);
+      }
+    }
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('también vale el código del sistema, sin importar mayúsculas', (tester) async {

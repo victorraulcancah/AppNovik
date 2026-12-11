@@ -367,55 +367,43 @@ class _Lista extends StatelessWidget {
     required this.onBuscar,
   });
 
-  /// "Productos 🔍"; con la lupa, en el mismo sitio y del mismo alto, el buscador. Antes de comenzar (PDF del
-  /// cliente) dice además cuántos códigos son y el buscador ya está abierto debajo.
+  /// "Productos · 22 códigos 🔍"; al tocar los códigos o la lupa, en el mismo sitio y del mismo alto, el buscador.
+  /// Ya en preparación no se repite cuántos códigos son (PDF del cliente).
   Widget _tituloProductos(BuildContext context) {
     final theme = Theme.of(context);
     final gris = theme.colorScheme.onSurfaceVariant;
     final codigos = data.productos.length;
-    final titulo = Text('Productos', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800));
-    if (data.estado == EstadoDespacho.porPreparar) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(child: titulo),
-                Text(
-                  '$codigos código${codigos == 1 ? '' : 's'}',
-                  style: theme.textTheme.bodySmall?.copyWith(color: gris),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            TextFormField(
-              initialValue: buscar,
-              textInputAction: TextInputAction.search,
-              onChanged: (t) => onBuscar(t.isEmpty ? null : t),
-              decoration: const InputDecoration(
-                isDense: true,
-                hintText: 'Buscar producto',
-                prefixIcon: Icon(Icons.search),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
     return SizedBox(
       height: 28 + MediaQuery.textScalerOf(context).scale(20),
       child: buscar == null
           ? Row(
               children: [
-                Expanded(child: titulo),
-                IconButton(
-                  tooltip: 'Buscar producto',
-                  padding: EdgeInsets.zero,
-                  alignment: Alignment.centerRight,
-                  icon: const Icon(Icons.search),
-                  onPressed: () => onBuscar(''),
+                Expanded(
+                  child: Text('Productos', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                ),
+                Tooltip(
+                  message: 'Buscar producto',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => onBuscar(''),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          if (data.estado == EstadoDespacho.porPreparar) ...[
+                            Text(
+                              '$codigos código${codigos == 1 ? '' : 's'}',
+                              style: theme.textTheme.bodySmall?.copyWith(color: gris),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Icon(Icons.search, color: gris),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ],
             )

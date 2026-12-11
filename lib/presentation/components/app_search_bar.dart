@@ -104,7 +104,10 @@ class BarcodeScanButton extends StatelessWidget {
   /// Colores y tamaño propios de una pantalla; sin él, el tonal de siempre.
   final ButtonStyle? style;
 
-  const BarcodeScanButton({super.key, required this.onScanned, this.style});
+  /// Apagado se ve en su sitio, sin abrir la cámara.
+  final bool enabled;
+
+  const BarcodeScanButton({super.key, required this.onScanned, this.style, this.enabled = true});
 
   @override
   Widget build(BuildContext context) {
@@ -117,10 +120,12 @@ class BarcodeScanButton extends StatelessWidget {
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           ),
       icon: const BarcodeScannerIcon(size: 26),
-      onPressed: () async {
-        final code = await BarcodeScanner.scan(context);
-        if (code != null && code.isNotEmpty) onScanned(code);
-      },
+      onPressed: !enabled
+          ? null
+          : () async {
+              final code = await BarcodeScanner.scan(context);
+              if (code != null && code.isNotEmpty) onScanned(code);
+            },
     );
   }
 }
