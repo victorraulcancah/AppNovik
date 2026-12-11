@@ -710,10 +710,19 @@ class _DespachoCard extends StatelessWidget {
     final menu = _menu();
     final boton = _boton();
     final ejecutivo = !lista.esChofer && f.ejecutivo != null ? nombrePropio(nombreEInicial(f.ejecutivo!)) : null;
-    // En Delivery basta la modalidad (diseño del cliente); en agencia o tienda importa el destino.
+    // Diseño del cliente (11/12): a la derecha solo la modalidad y, debajo, dos filas con el destino: la agencia y a
+    // dónde llega, o en Delivery el distrito. En tienda sigue "Retiro · almacén"; sin el dato de la agencia (un
+    // servidor sin actualizar), el destino queda junto a la modalidad como antes.
+    final destinos = <(IconData, String)>[
+      if (f.modalidad == ModalidadDespacho.agencia && f.agenciaNombre != null) ...[
+        (f.modalidad!.icono, nombrePropio(f.agenciaNombre!)),
+        if (f.agenciaDestino != null) (Icons.adjust, nombrePropio(f.agenciaDestino!)),
+      ] else if (f.modalidad == ModalidadDespacho.delivery && f.destino != null)
+        (Icons.adjust, nombrePropio(f.destino!)),
+    ];
     final modalidad = [
       if (f.modalidad != null) f.modalidad!.lista,
-      if (f.modalidad != ModalidadDespacho.delivery) ?f.destino,
+      if (f.modalidad != ModalidadDespacho.delivery && destinos.isEmpty) ?f.destino,
     ].join(' · ');
     final bultos = f.bultos == null ? null : '${f.bultos} bulto${f.bultos == 1 ? '' : 's'}';
     final detalle = [?f.responsable, ?bultos].join(' · ');
@@ -830,6 +839,18 @@ class _DespachoCard extends StatelessWidget {
                             ],
                           ),
                         ),
+                      if (!_reparto)
+                        for (final (icono, texto) in destinos)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Row(
+                              children: [
+                                Icon(icono, size: 18, color: scheme.onSurfaceVariant),
+                                const SizedBox(width: 8),
+                                Expanded(child: Text(texto, maxLines: 1, overflow: TextOverflow.ellipsis, style: dato)),
+                              ],
+                            ),
+                          ),
                       // El avance de la preparación y quién la lleva.
                       if (!_reparto && (avance != null || detalle.isNotEmpty || cobro != null)) ...[
                         linea,

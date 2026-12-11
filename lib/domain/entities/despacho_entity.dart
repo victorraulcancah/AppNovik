@@ -109,6 +109,10 @@ class FilaDespacho {
 
   /// Destino corto: el distrito del delivery, la agencia o el almacén de retiro.
   final String? destino;
+
+  /// Por agencia: su nombre completo (razón social) y a dónde llega ("AREQUIPA · JOSÉ LUIS BUSTAMANTE Y RIVERO").
+  final String? agenciaNombre;
+  final String? agenciaDestino;
   final RutaDespacho? ruta;
   final bool cobrar;
   final double? importe;
@@ -159,6 +163,8 @@ class FilaDespacho {
     required this.incidencias,
     this.etapa,
     this.peso,
+    this.agenciaNombre,
+    this.agenciaDestino,
   });
 
   String get simbolo => moneda == 'USD' ? r'$' : 'S/';

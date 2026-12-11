@@ -112,20 +112,26 @@ AuthProvider _auth(String rol) {
     );
 }
 
-ListaDespachos _lista(int pedidos, {bool puedeAbrir = true}) => listaDespachosFromJson({
+ListaDespachos _lista(int pedidos, {bool puedeAbrir = true, List<Map<String, dynamic>>? filas}) => listaDespachosFromJson({
   'puedeAbrir': puedeAbrir,
   'puedePreparar': true,
-  'filas': [
+  'filas': filas ?? [
     for (var i = 0; i < pedidos; i++)
       {'sale_id': i + 1, 'documento': 'V001-${100 + i}', 'cliente': 'CLIENTE $i', 'estado': 'por_preparar', 'ejecutivo': 'ANA RUIZ', 'modalidad': 'delivery', 'destino': 'LIMA'},
   ],
 });
 
-Future<_Repo> _pantalla(WidgetTester tester, {String rol = 'Admin Empresa', int pedidos = 6, bool puedeAbrir = true}) async {
+Future<_Repo> _pantalla(
+  WidgetTester tester, {
+  String rol = 'Admin Empresa',
+  int pedidos = 6,
+  bool puedeAbrir = true,
+  List<Map<String, dynamic>>? filas,
+}) async {
   tester.view.physicalSize = const Size(400, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final repo = _Repo(_lista(pedidos, puedeAbrir: puedeAbrir));
+  final repo = _Repo(_lista(pedidos, puedeAbrir: puedeAbrir, filas: filas));
   final provider = DespachosProvider(
     getDespachosUseCase: GetDespachosUseCase(repository: repo),
     exportDespachosUseCase: ExportDespachosUseCase(repository: repo),
@@ -232,6 +238,38 @@ void main() {
     // Los nombres no van en mayúsculas.
     expect(find.text('Ana R.'), findsOneWidget);
     expect(find.text('Cliente 0'), findsOneWidget);
+  });
+
+  testWidgets('por preparar: la agencia y a dónde llega van debajo del vendedor; en Delivery, el distrito', (
+    tester,
+  ) async {
+    await _pantalla(
+      tester,
+      filas: [
+        {
+          'sale_id': 1, 'documento': 'V001-7667', 'cliente': 'NELSON BOLIVAR', 'estado': 'por_preparar', 'ejecutivo': 'NAOMI RAMOS',
+          'modalidad': 'agencia', 'destino': 'FLORES',
+          'agencia_nombre': 'TRANSPORTES FLORES HERMANOS S.R.L.',
+          'agencia_destino': 'AREQUIPA · JOSÉ LUIS BUSTAMANTE Y RIVERO',
+        },
+        {
+          'sale_id': 2, 'documento': 'V001-7666', 'cliente': 'JOHNNY ORTIZ', 'estado': 'por_preparar', 'ejecutivo': 'YOSELIN ROJAS',
+          'modalidad': 'delivery', 'destino': 'SAN JUAN DE LURIGANCHO',
+        },
+      ],
+    );
+    // En agencia, a la derecha solo "Agencia"; el nombre de la agencia y el destino, debajo del vendedor.
+    expect(find.text('Agencia'), findsOneWidget);
+    expect(find.text('Transportes Flores Hermanos S.R.L.'), findsOneWidget);
+    expect(find.text('Arequipa · José Luis Bustamante y Rivero'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Transportes Flores Hermanos S.R.L.')).dy,
+        greaterThan(tester.getTopLeft(find.text('Naomi R.')).dy));
+    expect(tester.getTopLeft(find.text('Arequipa · José Luis Bustamante y Rivero')).dy,
+        greaterThan(tester.getTopLeft(find.text('Transportes Flores Hermanos S.R.L.')).dy));
+    // En Delivery, el distrito abajo.
+    expect(find.text('Delivery'), findsOneWidget);
+    expect(find.text('San Juan de Lurigancho'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   test('los nombres en mayúsculas se escriben como nombre propio, sin tocar las siglas', () {

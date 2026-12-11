@@ -55,6 +55,8 @@ FilaDespacho filaDespachoFromJson(Map<String, dynamic> j) {
     modalidad: ModalidadDespacho.fromKey(_text(j['modalidad'])),
     estado: EstadoDespacho.fromKey(_text(j['estado'])),
     destino: _text(j['destino']),
+    agenciaNombre: _text(j['agencia_nombre']),
+    agenciaDestino: _text(j['agencia_destino']),
     ruta: _ruta(j['ruta']),
     cobrar: _bool(j['cobrar']),
     importe: _doubleOrNull(j['importe']),
