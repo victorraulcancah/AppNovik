@@ -16,6 +16,7 @@ import 'despacho_embalaje_view.dart';
 import 'despacho_incidencia_sheet.dart';
 import 'despacho_tema.dart';
 import 'despacho_verificacion_view.dart';
+import 'despachos_page.dart' show nombreEInicial;
 
 /// El "ojito" de la Gestión de despachos desde "Por preparar" en adelante: abre a pantalla completa el pedido con
 /// lo que toca según su estado y el rol (lo decide el servidor): la preparación (verificar los productos con la
@@ -339,7 +340,7 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
 }
 
 /// La lista de productos del pedido (paso 1) con el avance y el pie según el estado.
-class _Lista extends StatelessWidget {
+class _Lista extends StatefulWidget {
   final DespachoPreparacion data;
   final bool verPaso1;
   final bool enviando;
@@ -367,6 +368,68 @@ class _Lista extends StatelessWidget {
     required this.onBuscar,
   });
 
+  @override
+  State<_Lista> createState() => _ListaState();
+}
+
+class _ListaState extends State<_Lista> {
+  DespachoPreparacion get data => widget.data;
+  bool get verPaso1 => widget.verPaso1;
+  bool get enviando => widget.enviando;
+  ValueChanged<DespachoProductoPreparacion> get onAbrir => widget.onAbrir;
+  VoidCallback get onComenzar => widget.onComenzar;
+  VoidCallback get onFinalizar => widget.onFinalizar;
+  VoidCallback get onVolverEmbalaje => widget.onVolverEmbalaje;
+  VoidCallback get onCerrar => widget.onCerrar;
+  String? get buscar => widget.buscar;
+  ValueChanged<String?> get onBuscar => widget.onBuscar;
+
+  final _scroll = ScrollController();
+  final _tituloKey = GlobalKey();
+  final _foco = FocusNode();
+  Timer? _espera;
+
+  /// Ya se subió el buscador al borde de arriba para este teclado abierto.
+  bool _alineado = false;
+
+  @override
+  void dispose() {
+    _espera?.cancel();
+    _scroll.dispose();
+    _foco.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(_Lista old) {
+    super.didUpdateWidget(old);
+    if (widget.buscar == null) {
+      _espera?.cancel();
+      _alineado = false;
+    }
+  }
+
+  /// Los productos que coinciden con lo escrito (todos, sin búsqueda).
+  List<DespachoProductoPreparacion> _filtrados() {
+    final texto = buscar?.trim().toLowerCase() ?? '';
+    return texto.isEmpty
+        ? data.productos
+        : data.productos
+              .where((p) => '${p.codigo} ${p.nombre} ${p.categoria ?? ''} ${p.marca ?? ''}'.toLowerCase().contains(texto))
+              .toList();
+  }
+
+  /// Pedido del cliente (video del 11/12): al escribir, cuando ya hay resultado, el teclado baja solo para verlo.
+  /// Espera a que se deje de escribir; sin resultado, el teclado sigue para corregir lo escrito.
+  void _programarCierre() {
+    _espera?.cancel();
+    _espera = Timer(const Duration(milliseconds: 900), () {
+      if (!mounted) return;
+      final hay = (buscar?.trim().isNotEmpty ?? false) && _filtrados().isNotEmpty;
+      if (hay) _foco.unfocus();
+    });
+  }
+
   /// "Productos · 22 códigos 🔍"; al tocar los códigos o la lupa, en el mismo sitio y del mismo alto, el buscador.
   /// Ya en preparación no se repite cuántos códigos son (PDF del cliente).
   Widget _tituloProductos(BuildContext context) {
@@ -374,6 +437,7 @@ class _Lista extends StatelessWidget {
     final gris = theme.colorScheme.onSurfaceVariant;
     final codigos = data.productos.length;
     return SizedBox(
+      key: _tituloKey,
       height: 28 + MediaQuery.textScalerOf(context).scale(20),
       child: buscar == null
           ? Row(
@@ -410,9 +474,14 @@ class _Lista extends StatelessWidget {
           : Center(
               child: TextFormField(
                 initialValue: buscar,
+                focusNode: _foco,
                 autofocus: buscar!.isEmpty,
                 textInputAction: TextInputAction.search,
-                onChanged: onBuscar,
+                onChanged: (t) {
+                  onBuscar(t);
+                  _programarCierre();
+                },
+                onFieldSubmitted: (_) => _foco.unfocus(),
                 decoration: InputDecoration(
                   isDense: true,
                   hintText: 'Código, categoría o marca',
@@ -465,7 +534,10 @@ class _Lista extends StatelessWidget {
             ],
             const Spacer(),
             // Las indicaciones de despacho, en una ventana (pedido del cliente, 10/12).
-            DespachoIndicaciones(texto: data.indicaciones),
+            DespachoIndicaciones(
+              texto: data.indicaciones,
+              vendedor: data.vendedor == null ? null : nombrePropio(nombreEInicial(data.vendedor!)),
+            ),
           ],
         ),
       ],
@@ -577,12 +649,21 @@ class _Lista extends StatelessWidget {
     final porPreparar = data.estado == EstadoDespacho.porPreparar;
     // Azul mientras se prepara; verde con todas las unidades.
     final color = unidades > 0 && verificadas >= unidades ? despachoVerde(context) : despachoAzul(context);
-    final texto = buscar?.trim().toLowerCase() ?? '';
-    final productos = texto.isEmpty
-        ? data.productos
-        : data.productos
-              .where((p) => '${p.codigo} ${p.nombre} ${p.categoria ?? ''} ${p.marca ?? ''}'.toLowerCase().contains(texto))
-              .toList();
+    final productos = _filtrados();
+
+    // Con el teclado abierto, el buscador sube al borde de arriba (una sola vez) y la lista queda debajo, a la vista;
+    // antes la pantalla se corría a un extremo y saltaba al ir bajando los resultados.
+    final teclado = MediaQuery.viewInsetsOf(context).bottom > 0;
+    if (buscar != null && teclado && !_alineado) {
+      _alineado = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final c = _tituloKey.currentContext;
+        if (mounted && c != null) {
+          Scrollable.ensureVisible(c, alignment: 0, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+        }
+      });
+    }
+    if (!teclado) _alineado = false;
 
     // La razón de que "Finalizar" no se pueda tocar (en la web es un globo al pasar el mouse).
     final motivo = !data.preparando || !data.puedePreparar
@@ -596,8 +677,11 @@ class _Lista extends StatelessWidget {
     return Column(
       children: [
         Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          child: LayoutBuilder(
+            builder: (context, c) => ListView(
+            controller: _scroll,
+            // Buscando, espacio de sobra abajo: así la pantalla no se acorta ni salta al filtrar o al bajar el teclado.
+            padding: EdgeInsets.fromLTRB(16, 16, 16, 24 + (buscar != null ? c.maxHeight : 0)),
             children: [
               _cliente(context),
               const SizedBox(height: 12),
@@ -676,6 +760,7 @@ class _Lista extends StatelessWidget {
                   ),
                 ),
             ],
+            ),
           ),
         ),
         // Por qué "Finalizar" está apagado, junto al botón.

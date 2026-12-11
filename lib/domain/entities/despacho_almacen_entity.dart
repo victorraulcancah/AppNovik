@@ -60,6 +60,9 @@ class DespachoPreparacion {
 
   /// Indicaciones de despacho del vendedor: se ven desde "Por preparar" (video del cliente del 10/12).
   final String? indicaciones;
+
+  /// Quien las dejó (nombre e inicial del apellido, "George B.").
+  final String? vendedor;
   final EstadoDespacho estado;
 
   /// 1 = preparación; 2 = embalaje y documentación (también en Listo, En camino y Entregado).
@@ -85,6 +88,7 @@ class DespachoPreparacion {
     this.codigo,
     this.esChofer = false,
     this.indicaciones,
+    this.vendedor,
     required this.saleId,
     required this.documento,
     required this.cliente,

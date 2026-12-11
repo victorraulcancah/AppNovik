@@ -77,6 +77,7 @@ DespachoPreparacion despachoPreparacionFromJson(Map<String, dynamic> j, {require
     cliente: _text(j['cliente']),
     modalidad: ModalidadDespacho.fromKey(_text(j['modalidad'])),
     indicaciones: _text(j['indicaciones']),
+    vendedor: _text(j['vendedor']),
     estado: EstadoDespacho.fromKey(_text(j['estado'])),
     paso: _int(j['paso']) ?? 1,
     inicio: _date(j['inicio']),

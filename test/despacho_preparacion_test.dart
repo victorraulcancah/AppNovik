@@ -3,6 +3,7 @@ import 'package:app_novik/core/utils/either.dart';
 import 'package:app_novik/data/models/despacho_almacen_model.dart';
 import 'package:app_novik/domain/entities/despacho_almacen_entity.dart';
 import 'package:app_novik/domain/repositories/despacho_almacen_repository.dart';
+import 'package:app_novik/presentation/pages/despachos/despacho_almacen_comun.dart' show oracionDespacho;
 import 'package:app_novik/presentation/pages/despachos/despacho_preparacion_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,7 +16,8 @@ import 'support/screen_look.dart';
 
 class _Repo implements DespachoAlmacenRepository {
   final String estado;
-  _Repo(this.estado);
+  final String? indicaciones;
+  _Repo(this.estado, {this.indicaciones});
 
   @override
   Future<Either<Failure, DespachoPreparacion>> getPreparacion(int saleId) async => Either.right(
@@ -23,6 +25,8 @@ class _Repo implements DespachoAlmacenRepository {
       'venta': {'id': 1, 'documento': 'V001-7675'},
       'cliente': 'MARIA DEL PILAR MOSQUETA QUISPE',
       'modalidad': 'delivery',
+      'indicaciones': indicaciones,
+      'vendedor': 'GEORGE BELTRAN',
       'estado': estado,
       'paso': 1,
       'inicio': DateTime.now().subtract(const Duration(minutes: 20)).toIso8601String(),
@@ -49,11 +53,16 @@ Map<String, dynamic> _producto(int id, String codigo, String categoria, int cant
   'cantidad': cantidad,
 };
 
-Future<void> _pantalla(WidgetTester tester, ScreenLook look, {String estado = 'preparando'}) async {
+Future<void> _pantalla(
+  WidgetTester tester,
+  ScreenLook look, {
+  String estado = 'preparando',
+  String? indicaciones,
+}) async {
   await prepareLook(tester, look);
   await tester.pumpWidget(
     Provider<DespachoAlmacenRepository>.value(
-      value: _Repo(estado),
+      value: _Repo(estado, indicaciones: indicaciones),
       child: lookApp(look, home: DespachoPreparacionPage(saleId: 1, documento: 'V001-7675', onCambio: () {})),
     ),
   );
@@ -108,6 +117,36 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('el buscador sube al borde con el teclado abierto y el teclado baja solo al haber resultado', (
+    tester,
+  ) async {
+    await _pantalla(tester, const ScreenLook(scale: 1.0, size: Size(360, 640)));
+    final antes = tester.getTopLeft(find.text('Productos')).dy;
+    await tester.tap(find.byTooltip('Buscar producto'));
+    await tester.pump();
+    // Se abre el teclado (300 px).
+    tester.view.viewInsets = const FakeViewPadding(bottom: 900);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    final campo = find.byType(TextFormField);
+    debugPrint("DBG antes=$antes campo=${tester.getTopLeft(campo).dy} sub=${tester.getBottomLeft(find.text("V001-7675 · Paso 1 de 2")).dy} offset=${tester.widget<ListView>(find.byType(ListView).first).controller?.offset} max=${tester.widget<ListView>(find.byType(ListView).first).controller?.position.maxScrollExtent} vp=${tester.widget<ListView>(find.byType(ListView).first).controller?.position.viewportDimension}");
+    // El buscador quedó arriba, con los productos debajo a la vista (sobre el teclado), sin correrse de más.
+    expect(tester.getTopLeft(campo).dy, lessThan(antes));
+    expect(tester.getTopLeft(campo).dy - tester.getBottomLeft(find.text('V001-7675 · Paso 1 de 2')).dy, lessThan(60));
+    expect(tester.getTopLeft(find.text('ST8.4')).dy, lessThan(640 - 300));
+    EditableText texto() => tester.widget<EditableText>(find.descendant(of: campo, matching: find.byType(EditableText)));
+
+    // Sin resultado el teclado sigue; con resultado baja solo.
+    await tester.enterText(campo, 'zzz');
+    await tester.pumpAndSettle();
+    expect(texto().focusNode.hasFocus, isTrue);
+    await tester.enterText(campo, 'ampli');
+    await tester.pumpAndSettle();
+    expect(find.text('EVO.1XXL'), findsOneWidget);
+    expect(texto().focusNode.hasFocus, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('antes de comenzar, tocar "3 códigos" o la lupa abre el buscador', (tester) async {
     await _pantalla(tester, const ScreenLook(scale: 1.0, size: Size(390, 1200)), estado: 'por_preparar');
     expect(find.byType(TextFormField), findsNothing);
@@ -126,9 +165,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('El vendedor no dejó indicaciones para este despacho.'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    await tester.tap(find.text('Cerrar'));
+    await tester.tap(find.text('Entendido'));
     await tester.pumpAndSettle();
     expect(find.text('El vendedor no dejó indicaciones para este despacho.'), findsNothing);
+  });
+
+  testWidgets('las indicaciones salen como oración, con quién las dejó, y se cierran con ✕', (tester) async {
+    await _pantalla(
+      tester,
+      const ScreenLook(scale: 1.0, size: Size(390, 1200)),
+      indicaciones: 'COORDINAR CON EL CLIENTE ANTES DE ENTREGAR PARA EVITAR INCONVENIENTES.',
+    );
+    await tester.tap(find.byTooltip('Indicaciones de despacho'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mensaje del vendedor'), findsOneWidget);
+    expect(find.text('Coordinar con el cliente antes de entregar para evitar inconvenientes.'), findsOneWidget);
+    expect(find.text('George B.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('Cerrar indicaciones'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mensaje del vendedor'), findsNothing);
+  });
+
+  test('las indicaciones en mayúsculas pasan a oración; si ya traen minúsculas, no se tocan', () {
+    expect(oracionDespacho('LLAMAR ANTES. NO DEJAR CON EL PORTERO'), 'Llamar antes. No dejar con el portero');
+    expect(oracionDespacho('Dejar en recepción'), 'Dejar en recepción');
   });
 
   for (final look in screenLooks) {

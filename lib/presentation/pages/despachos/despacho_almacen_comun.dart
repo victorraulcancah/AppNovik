@@ -82,7 +82,10 @@ class DespachoEstadoPill extends StatelessWidget {
 /// el embalaje. Un botón al lado de la modalidad, con 1 (ámbar) o 0 (gris), que las abre en una ventana.
 class DespachoIndicaciones extends StatelessWidget {
   final String? texto;
-  const DespachoIndicaciones({super.key, required this.texto});
+
+  /// Quien las dejó, en la ventana ("George B.").
+  final String? vendedor;
+  const DespachoIndicaciones({super.key, required this.texto, this.vendedor});
 
   @override
   Widget build(BuildContext context) {
@@ -121,28 +124,128 @@ class DespachoIndicaciones extends StatelessWidget {
     );
   }
 
+  /// La ventana compacta del diseño del cliente (11/12): el ícono con el título y "Mensaje del vendedor", la ✕, el
+  /// mensaje en un recuadro gris (en minúsculas con su mayúscula inicial, no en las mayúsculas en que se guarda) y, abajo,
+  /// quién lo dejó y "Entendido".
   void _abrir(BuildContext context, bool hay) {
     showDialog<void>(
       context: context,
       builder: (ctx) {
         final theme = Theme.of(ctx);
-        return AlertDialog(
-          title: const Row(
-            children: [
-              Icon(Icons.chat_outlined, color: Color(0xFFF59E0B)),
-              SizedBox(width: 8),
-              Expanded(child: Text('Indicaciones de despacho')),
-            ],
+        final scheme = theme.colorScheme;
+        final dark = theme.brightness == Brightness.dark;
+        const ambar = Color(0xFFF59E0B);
+        final gris = scheme.onSurfaceVariant;
+        return Dialog(
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 8, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: dark ? ambar.withValues(alpha: 0.18) : const Color(0xFFFEF3C7),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          Icons.chat_outlined,
+                          size: 20,
+                          color: dark ? const Color(0xFFFCD34D) : const Color(0xFFB45309),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Indicaciones de despacho',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                            Text('Mensaje del vendedor', style: theme.textTheme.bodySmall?.copyWith(color: gris)),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Cerrar indicaciones',
+                        icon: const Icon(Icons.close),
+                        onPressed: () => Navigator.of(ctx).pop(),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Flexible(
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerHighest.withValues(alpha: dark ? 0.5 : 0.6),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: SingleChildScrollView(
+                          child: Text(
+                            hay ? oracionDespacho(texto!) : 'El vendedor no dejó indicaciones para este despacho.',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              height: 1.35,
+                              color: hay ? null : gris,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8, left: 2),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            vendedor ?? '',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium?.copyWith(color: gris),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Entendido')),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-          content: Text(
-            hay ? texto! : 'El vendedor no dejó indicaciones para este despacho.',
-            style: theme.textTheme.bodyLarge?.copyWith(color: hay ? null : theme.colorScheme.onSurfaceVariant),
-          ),
-          actions: [FilledButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cerrar'))],
         );
       },
     );
   }
+}
+
+/// El texto que el vendedor dejó, que el servidor guarda todo en mayúsculas, como oración: en minúsculas y con la
+/// mayúscula al empezar y después de cada punto. Si ya trae minúsculas, se deja como está.
+String oracionDespacho(String texto) {
+  final t = texto.trim();
+  if (t != t.toUpperCase()) return t;
+  final b = StringBuffer();
+  var inicio = true;
+  for (final c in t.toLowerCase().characters) {
+    b.write(inicio && c.trim().isNotEmpty ? c.toUpperCase() : c);
+    if (c.trim().isNotEmpty) inicio = c == '.' || c == '!' || c == '?';
+  }
+  return b.toString();
 }
 
 /// Aviso de preparación detenida (pedido del cliente, video del 04/12): con incidencias sin resolver el pedido no
