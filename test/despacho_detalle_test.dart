@@ -215,11 +215,17 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  test('el comprobante queda como un PDF liviano', () async {
+  test('el comprobante queda como un PDF liviano y en sus colores', () async {
     final foto = img.Image(width: 3000, height: 2000);
-    img.fill(foto, color: img.ColorRgb8(240, 240, 240));
+    img.fill(foto, color: img.ColorRgb8(220, 40, 40));
     final pdf = await comprobanteAPdf(img.encodeJpg(foto, quality: 90));
     expect(String.fromCharCodes(pdf.take(5)), '%PDF-');
     expect(pdf.length, lessThan(150 * 1024));
+
+    // La foto que quedó dentro del PDF sigue siendo roja (antes salía en grises).
+    final inicio = List.generate(pdf.length - 1, (i) => i).firstWhere((i) => pdf[i] == 0xFF && pdf[i + 1] == 0xD8);
+    final punto = img.decodeJpg(pdf.sublist(inicio))!.getPixel(10, 10);
+    expect(punto.r, greaterThan(180));
+    expect(punto.g, lessThan(90));
   });
 }

@@ -21,8 +21,8 @@ import 'despacho_incidencia_productos.dart' show elegirFotoEvidencia;
 // El comprobante de la agencia (video del cliente del 07/12): al entregar se escanea con la cámara, se convierte a un
 // PDF liviano y queda en el seguimiento del pedido.
 
-/// La foto convertida a un PDF de una hoja que pese lo menos posible (pedido del cliente): en grises, con el lado
-/// mayor de 1400 px y JPEG al 55 %.
+/// La foto convertida a un PDF de una hoja liviano: en sus colores (pedido del cliente, 11/12), con el lado mayor de
+/// 1400 px y JPEG al 55 %.
 Future<Uint8List> comprobanteAPdf(Uint8List foto) async {
   final original = img.decodeImage(foto);
   if (original == null) throw const FormatException('No es una imagen');
@@ -36,7 +36,7 @@ Future<Uint8List> comprobanteAPdf(Uint8List foto) async {
       interpolation: img.Interpolation.average,
     );
   }
-  final jpg = img.encodeJpg(img.grayscale(imagen), quality: 55);
+  final jpg = img.encodeJpg(imagen, quality: 55);
 
   // La hoja tiene la forma de la foto (sin márgenes en blanco) y el ancho de una A4.
   final ancho = PdfPageFormat.a4.width;
