@@ -840,10 +840,19 @@ class _DatosDelVendedor extends StatelessWidget {
     final domicilio = agencia && d.entregaAgencia == 'domicilio';
 
     // Un dato con su nombre encima.
-    Widget dato(String nombre, String? valor) => Column(
+    Widget dato(String nombre, String? valor, [IconData? icono]) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(nombre, style: gris),
+        if (icono == null)
+          Text(nombre, style: gris)
+        else
+          Row(
+            children: [
+              Icon(icono, size: 16, color: scheme.onSurfaceVariant),
+              const SizedBox(width: 6),
+              Flexible(child: Text(nombre, style: gris)),
+            ],
+          ),
         const SizedBox(height: 2),
         Text(_con(valor) ?? '—', style: fuerte),
       ],
@@ -916,16 +925,22 @@ class _DatosDelVendedor extends StatelessWidget {
         ],
       ),
       if (agencia) ...[
-        dosColumnas(dato('Agencia de transporte', d.agencia), dato('Sucursal de destino', d.sucursal)),
-        if (domicilio) ...[
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              fila('Tipo de entrega', 'Entrega a domicilio', icono: Icons.home_outlined, color: despachoAzul(context)),
+        // A domicilio, el tipo de entrega va con la agencia y la dirección en su propio bloque (PDF del cliente).
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            dosColumnas(
+              dato('Agencia de transporte', d.agencia, Icons.apartment_outlined),
+              dato('Sucursal de destino', d.sucursal),
+            ),
+            if (domicilio) ...[
               const SizedBox(height: 8),
-              direccion(),
+              fila('Tipo de entrega', 'Entrega a domicilio', icono: Icons.home_outlined, color: despachoAzul(context)),
             ],
-          ),
+          ],
+        ),
+        if (domicilio) ...[
+          direccion(),
           fila(
             'Pago del flete',
             d.pagoFlete == 'origen' ? 'Pagado en origen' : 'Pago en destino',

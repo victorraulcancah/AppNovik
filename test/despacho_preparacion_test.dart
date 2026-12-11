@@ -72,11 +72,13 @@ void main() {
       'Gustavo Miranda Pun',
       '20 min',
       'Productos',
-      '3 códigos',
       'Confirma todos los productos',
     ]) {
       expect(find.text(texto), findsOneWidget, reason: texto);
     }
+    // Ya en preparación, la categoría y la marca van en una línea y no se repite cuántos códigos son (PDF).
+    expect(find.text('Medio rango · 7POWER'), findsNWidgets(2));
+    expect(find.text('3 códigos'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

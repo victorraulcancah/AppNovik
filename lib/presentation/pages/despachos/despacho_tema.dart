@@ -43,6 +43,8 @@ ThemeData despachoTema(ThemeData base) {
     // La letra de los campos, algo más chica: así miden como los del PDF.
     textTheme: base.textTheme.copyWith(bodyLarge: base.textTheme.bodyLarge?.copyWith(fontSize: 15)),
     dividerTheme: DividerThemeData(color: linea),
+    // La rayita para arrastrar las hojas, clara como en el PDF.
+    bottomSheetTheme: base.bottomSheetTheme.copyWith(dragHandleColor: linea),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: fondo,

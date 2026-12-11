@@ -367,23 +367,49 @@ class _Lista extends StatelessWidget {
     required this.onBuscar,
   });
 
-  /// "Productos · 22 códigos 🔍"; con la lupa, en el mismo sitio y del mismo alto, el buscador.
+  /// "Productos 🔍"; con la lupa, en el mismo sitio y del mismo alto, el buscador. Antes de comenzar (PDF del
+  /// cliente) dice además cuántos códigos son y el buscador ya está abierto debajo.
   Widget _tituloProductos(BuildContext context) {
     final theme = Theme.of(context);
     final gris = theme.colorScheme.onSurfaceVariant;
     final codigos = data.productos.length;
+    final titulo = Text('Productos', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800));
+    if (data.estado == EstadoDespacho.porPreparar) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(child: titulo),
+                Text(
+                  '$codigos código${codigos == 1 ? '' : 's'}',
+                  style: theme.textTheme.bodySmall?.copyWith(color: gris),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            TextFormField(
+              initialValue: buscar,
+              textInputAction: TextInputAction.search,
+              onChanged: (t) => onBuscar(t.isEmpty ? null : t),
+              decoration: const InputDecoration(
+                isDense: true,
+                hintText: 'Buscar producto',
+                prefixIcon: Icon(Icons.search),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return SizedBox(
       height: 28 + MediaQuery.textScalerOf(context).scale(20),
       child: buscar == null
           ? Row(
               children: [
-                Expanded(
-                  child: Text('Productos', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-                ),
-                Text(
-                  '$codigos código${codigos == 1 ? '' : 's'}',
-                  style: theme.textTheme.bodySmall?.copyWith(color: gris),
-                ),
+                Expanded(child: titulo),
                 IconButton(
                   tooltip: 'Buscar producto',
                   padding: EdgeInsets.zero,
@@ -639,14 +665,16 @@ class _Lista extends StatelessWidget {
                   ),
                 )
               else
-                // Los productos en un recuadro, separados con líneas.
+                // Separados con líneas; ya en preparación, además dentro de un recuadro (PDF del cliente).
                 Material(
                   color: scheme.surfaceContainerLowest,
                   clipBehavior: Clip.antiAlias,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(color: scheme.outlineVariant),
-                  ),
+                  shape: porPreparar
+                      ? null
+                      : RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: BorderSide(color: scheme.outlineVariant),
+                        ),
                   child: Column(
                     children: [
                       for (final p in productos)
@@ -694,7 +722,8 @@ class _FilaProducto extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        // Sin recuadro, la foto va al borde, debajo de "Productos".
+        padding: EdgeInsets.symmetric(horizontal: porPreparar ? 0 : 12, vertical: 10),
         decoration: BoxDecoration(
           border: ultima ? null : Border(bottom: BorderSide(color: scheme.outlineVariant)),
         ),
@@ -702,25 +731,33 @@ class _FilaProducto extends StatelessWidget {
           children: [
             DespachoFotoProducto(img: p.img, codigo: p.codigo, nombre: p.nombre),
             const SizedBox(width: 12),
-            // En la lista: el código, la categoría y debajo la marca, sin la descripción (pedido del cliente; el
-            // nombre sigue en la verificación del producto).
+            // El código, la categoría y la marca, sin la descripción. Antes de comenzar, la marca va debajo; ya en
+            // preparación, junto a la categoría (PDF del cliente).
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(p.codigo, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700)),
-                  Text(
-                    p.categoria ?? 'Sin categoría',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                  Text(
-                    p.marca ?? 'Sin marca',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                  ),
+                  if (porPreparar) ...[
+                    Text(
+                      p.categoria ?? 'Sin categoría',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    Text(
+                      p.marca ?? 'Sin marca',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ] else
+                    Text(
+                      '${p.categoria ?? 'Sin categoría'} · ${p.marca ?? 'Sin marca'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
                 ],
               ),
             ),
