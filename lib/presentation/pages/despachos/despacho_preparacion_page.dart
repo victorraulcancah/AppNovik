@@ -178,6 +178,35 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
     }
   }
 
+  /// "Volver a preparación" (pedido del cliente, video del 11/12): desde el embalaje, regresar al paso 1 a corregir
+  /// códigos o series sin cancelar todo. Lo avanzado se conserva; los productos quedan por confirmar otra vez.
+  Future<void> _retroceder() async {
+    final si = await showAppModal(
+      context,
+      title: '¿Volver a la preparación?',
+      subtitle: _data?.documento ?? widget.documento,
+      icon: Icons.undo,
+      primaryLabel: 'Sí, volver',
+      secondaryLabel: 'No',
+      child: const Text(
+        'Podrás agregar códigos de barras y números de serie. Se conserva lo avanzado, incluido el embalaje; '
+        'solo hay que confirmar de nuevo los productos.',
+      ),
+    );
+    if (si != true || !mounted) return;
+    final ok = await _accion(
+      () => _repo.retrocederPreparacion(widget.saleId),
+      'Volviste a la preparación',
+      mensajeFijo: true,
+    );
+    if (ok && mounted) {
+      setState(() {
+        _abierto = null;
+        _verPaso1 = false;
+      });
+    }
+  }
+
   /// "Registrar incidencia" desde la preparación (pedido del cliente): al registrarla el pedido sale de la preparación
   /// y pasa a "Incidencias" (video "resolver incidencias"), así que la pantalla se cierra y la lista se recarga.
   Future<void> _incidencia() async {
@@ -206,6 +235,8 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
                 [EstadoDespacho.preparando, EstadoDespacho.listo, EstadoDespacho.enCamino].contains(d.estado) ||
             d.esChofer && d.estado == EstadoDespacho.enCamino);
     final conCancelar = d != null && d.puedePreparar && d.estado == EstadoDespacho.preparando;
+    // Ya en el embalaje (paso 2) también se puede volver a la verificación, sin cancelar todo.
+    final conRetroceder = d != null && conCancelar && d.paso == 2;
     // Ya embalado: "Detalle de despacho" (diseño del cliente).
     final detalle =
         d != null && const [EstadoDespacho.listo, EstadoDespacho.enCamino, EstadoDespacho.entregado].contains(d.estado);
@@ -293,7 +324,11 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
                     PopupMenuButton<String>(
                       tooltip: 'Más opciones',
                       icon: const Icon(Icons.more_vert),
-                      onSelected: (v) => v == 'incidencia' ? _incidencia() : _cancelar(),
+                      onSelected: (v) => switch (v) {
+                        'incidencia' => _incidencia(),
+                        'retroceder' => _retroceder(),
+                        _ => _cancelar(),
+                      },
                       itemBuilder: (context) => [
                         if (conIncidencia)
                           const PopupMenuItem(
@@ -304,7 +339,16 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
                               title: Text('Registrar incidencia'),
                             ),
                           ),
-                        if (conIncidencia && conCancelar) const PopupMenuDivider(),
+                        if (conRetroceder)
+                          const PopupMenuItem(
+                            value: 'retroceder',
+                            child: ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(Icons.undo),
+                              title: Text('Volver a preparación'),
+                            ),
+                          ),
+                        if ((conIncidencia || conRetroceder) && conCancelar) const PopupMenuDivider(),
                         if (conCancelar)
                           PopupMenuItem(
                             value: 'cancelar',
@@ -372,7 +416,7 @@ class _Lista extends StatefulWidget {
   State<_Lista> createState() => _ListaState();
 }
 
-class _ListaState extends State<_Lista> {
+class _ListaState extends State<_Lista> with WidgetsBindingObserver {
   DespachoPreparacion get data => widget.data;
   bool get verPaso1 => widget.verPaso1;
   bool get enviando => widget.enviando;
@@ -393,11 +437,39 @@ class _ListaState extends State<_Lista> {
   bool _alineado = false;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _espera?.cancel();
     _scroll.dispose();
     _foco.dispose();
     super.dispose();
+  }
+
+  /// Con el teclado abierto, el buscador sube al borde de arriba (una sola vez) y la lista queda debajo, a la vista;
+  /// antes la pantalla se corría a un extremo y saltaba al ir bajando los resultados. (El `Scaffold` no le pasa al
+  /// cuerpo el alto del teclado, por eso se mira la ventana.)
+  @override
+  void didChangeMetrics() {
+    if (!mounted) return;
+    final abierto = View.of(context).viewInsets.bottom > 0;
+    if (!abierto) {
+      _alineado = false;
+      return;
+    }
+    if (buscar == null || _alineado) return;
+    _alineado = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = _tituloKey.currentContext;
+      if (mounted && c != null) {
+        Scrollable.ensureVisible(c, alignment: 0, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+      }
+    });
   }
 
   @override
@@ -650,20 +722,6 @@ class _ListaState extends State<_Lista> {
     // Azul mientras se prepara; verde con todas las unidades.
     final color = unidades > 0 && verificadas >= unidades ? despachoVerde(context) : despachoAzul(context);
     final productos = _filtrados();
-
-    // Con el teclado abierto, el buscador sube al borde de arriba (una sola vez) y la lista queda debajo, a la vista;
-    // antes la pantalla se corría a un extremo y saltaba al ir bajando los resultados.
-    final teclado = MediaQuery.viewInsetsOf(context).bottom > 0;
-    if (buscar != null && teclado && !_alineado) {
-      _alineado = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final c = _tituloKey.currentContext;
-        if (mounted && c != null) {
-          Scrollable.ensureVisible(c, alignment: 0, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
-        }
-      });
-    }
-    if (!teclado) _alineado = false;
 
     // La razón de que "Finalizar" no se pueda tocar (en la web es un globo al pasar el mouse).
     final motivo = !data.preparando || !data.puedePreparar

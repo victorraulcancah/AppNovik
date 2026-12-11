@@ -30,6 +30,9 @@ abstract class DespachoAlmacenRemoteDataSource {
 
   Future<String?> cancelarPreparacion(String token, int saleId);
 
+  /// Del embalaje (paso 2) de vuelta a la verificación (paso 1), sin perder códigos, series ni bultos.
+  Future<String?> retrocederPreparacion(String token, int saleId);
+
   Future<DespachoEmbalaje> getEmbalaje(String token, int saleId);
 
   Future<String?> guardarEmbalaje(String token, int saleId, {int? bultos, double? peso, required bool conGuia});
@@ -101,6 +104,9 @@ class DespachoAlmacenRemoteDataSourceImpl implements DespachoAlmacenRemoteDataSo
 
   @override
   Future<String?> cancelarPreparacion(String token, int saleId) => _post(token, saleId, '/preparacion/cancelar');
+
+  @override
+  Future<String?> retrocederPreparacion(String token, int saleId) => _post(token, saleId, '/preparacion/retroceder');
 
   @override
   Future<DespachoEmbalaje> getEmbalaje(String token, int saleId) async {

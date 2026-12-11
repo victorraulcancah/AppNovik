@@ -28,6 +28,9 @@ abstract class DespachoAlmacenRepository {
   /// El pedido vuelve a Por preparar y se borra lo avanzado (códigos, series, bultos y peso).
   Future<Either<Failure, String?>> cancelarPreparacion(int saleId);
 
+  /// Del embalaje (paso 2) de vuelta a la verificación (paso 1): conserva lo avanzado, deja los productos sin confirmar.
+  Future<Either<Failure, String?>> retrocederPreparacion(int saleId);
+
   Future<Either<Failure, DespachoEmbalaje>> getEmbalaje(int saleId);
 
   /// Guardado automático del paso 2. Sin [peso] vale el calculado.

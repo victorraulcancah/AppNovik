@@ -17,7 +17,28 @@ import 'support/screen_look.dart';
 class _Repo implements DespachoAlmacenRepository {
   final String estado;
   final String? indicaciones;
-  _Repo(this.estado, {this.indicaciones});
+  int paso;
+  int retrocesos = 0;
+  _Repo(this.estado, {this.indicaciones, this.paso = 1});
+
+  @override
+  Future<Either<Failure, DespachoEmbalaje>> getEmbalaje(int saleId) async => Either.right(
+    despachoEmbalajeFromJson({
+      'documento': 'V001-7675',
+      'estado': 'preparando',
+      'paso': 2,
+      'pesoCalculado': 0,
+      'puedePreparar': true,
+      'historial': [],
+    }, saleId: saleId),
+  );
+
+  @override
+  Future<Either<Failure, String?>> retrocederPreparacion(int saleId) async {
+    retrocesos++;
+    paso = 1;
+    return Either.right('Volviste a la preparación');
+  }
 
   @override
   Future<Either<Failure, DespachoPreparacion>> getPreparacion(int saleId) async => Either.right(
@@ -28,7 +49,7 @@ class _Repo implements DespachoAlmacenRepository {
       'indicaciones': indicaciones,
       'vendedor': 'GEORGE BELTRAN',
       'estado': estado,
-      'paso': 1,
+      'paso': paso,
       'inicio': DateTime.now().subtract(const Duration(minutes: 20)).toIso8601String(),
       'preparadoPor': 'GUSTAVO MIRANDA PUN',
       'puedePreparar': true,
@@ -53,23 +74,60 @@ Map<String, dynamic> _producto(int id, String codigo, String categoria, int cant
   'cantidad': cantidad,
 };
 
-Future<void> _pantalla(
+Future<_Repo> _pantalla(
   WidgetTester tester,
   ScreenLook look, {
   String estado = 'preparando',
   String? indicaciones,
+  int paso = 1,
 }) async {
   await prepareLook(tester, look);
+  final repo = _Repo(estado, indicaciones: indicaciones, paso: paso);
   await tester.pumpWidget(
     Provider<DespachoAlmacenRepository>.value(
-      value: _Repo(estado, indicaciones: indicaciones),
+      value: repo,
       child: lookApp(look, home: DespachoPreparacionPage(saleId: 1, documento: 'V001-7675', onCambio: () {})),
     ),
   );
   await tester.pumpAndSettle();
+  return repo;
 }
 
 void main() {
+  testWidgets('en el embalaje, "Volver a preparación" regresa al paso 1 sin cancelar todo', (tester) async {
+    final repo = await _pantalla(tester, const ScreenLook(scale: 1.0, size: Size(390, 1200)), paso: 2);
+    expect(find.text('V001-7675 · Paso 2 de 2'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Más opciones'));
+    await tester.pumpAndSettle();
+    // Además de cancelar (que borra todo), se puede retroceder.
+    expect(find.text('Cancelar'), findsOneWidget);
+    await tester.tap(find.text('Volver a preparación'));
+    await tester.pumpAndSettle();
+    expect(find.text('¿Volver a la preparación?'), findsOneWidget);
+    await tester.tap(find.text('Sí, volver'));
+    await tester.pumpAndSettle();
+
+    expect(repo.retrocesos, 1);
+    // De vuelta en el paso 1, con sus productos para corregir.
+    expect(find.text('Preparación de despacho'), findsOneWidget);
+    expect(find.text('V001-7675 · Paso 1 de 2'), findsOneWidget);
+    expect(find.text('ST8.4'), findsOneWidget);
+    // Y ya no ofrece volver: está en el paso 1.
+    await tester.tap(find.byTooltip('Más opciones'));
+    await tester.pumpAndSettle();
+    expect(find.text('Volver a preparación'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('en el paso 1 no se ofrece "Volver a preparación"', (tester) async {
+    await _pantalla(tester, const ScreenLook(scale: 1.0, size: Size(390, 1200)));
+    await tester.tap(find.byTooltip('Más opciones'));
+    await tester.pumpAndSettle();
+    expect(find.text('Volver a preparación'), findsNothing);
+    expect(find.text('Cancelar'), findsOneWidget);
+  });
+
   testWidgets('cliente, avance, quién prepara y los minutos', (tester) async {
     await _pantalla(tester, const ScreenLook(scale: 1.0, size: Size(390, 1200)));
     for (final texto in [
@@ -127,14 +185,8 @@ void main() {
     // Se abre el teclado (300 px).
     tester.view.viewInsets = const FakeViewPadding(bottom: 900);
     addTearDown(tester.view.resetViewInsets);
-    final ctl = () => tester.widget<ListView>(find.byType(ListView).first).controller!;
-    await tester.pump();
-    debugPrint('DBG1 off=${ctl().offset} max=${ctl().position.maxScrollExtent} vp=${ctl().position.viewportDimension}');
-    await tester.pump(const Duration(milliseconds: 100));
-    debugPrint('DBG2 off=${ctl().offset} max=${ctl().position.maxScrollExtent}');
     await tester.pumpAndSettle();
     final campo = find.byType(TextFormField);
-    debugPrint("DBG antes=$antes campo=${tester.getTopLeft(campo).dy} sub=${tester.getBottomLeft(find.text("V001-7675 · Paso 1 de 2")).dy} offset=${tester.widget<ListView>(find.byType(ListView).first).controller?.offset} max=${tester.widget<ListView>(find.byType(ListView).first).controller?.position.maxScrollExtent} vp=${tester.widget<ListView>(find.byType(ListView).first).controller?.position.viewportDimension}");
     // El buscador quedó arriba, con los productos debajo a la vista (sobre el teclado), sin correrse de más.
     expect(tester.getTopLeft(campo).dy, lessThan(antes));
     expect(tester.getTopLeft(campo).dy - tester.getBottomLeft(find.text('V001-7675 · Paso 1 de 2')).dy, lessThan(60));
@@ -143,9 +195,12 @@ void main() {
 
     // Sin resultado el teclado sigue; con resultado baja solo.
     await tester.enterText(campo, 'zzz');
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
     expect(texto().focusNode.hasFocus, isTrue);
     await tester.enterText(campo, 'ampli');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(texto().focusNode.hasFocus, isTrue, reason: 'espera a que se deje de escribir');
+    await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
     expect(find.text('EVO.1XXL'), findsOneWidget);
     expect(texto().focusNode.hasFocus, isFalse);
