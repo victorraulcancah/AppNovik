@@ -127,6 +127,11 @@ void main() {
     // Se abre el teclado (300 px).
     tester.view.viewInsets = const FakeViewPadding(bottom: 900);
     addTearDown(tester.view.resetViewInsets);
+    final ctl = () => tester.widget<ListView>(find.byType(ListView).first).controller!;
+    await tester.pump();
+    debugPrint('DBG1 off=${ctl().offset} max=${ctl().position.maxScrollExtent} vp=${ctl().position.viewportDimension}');
+    await tester.pump(const Duration(milliseconds: 100));
+    debugPrint('DBG2 off=${ctl().offset} max=${ctl().position.maxScrollExtent}');
     await tester.pumpAndSettle();
     final campo = find.byType(TextFormField);
     debugPrint("DBG antes=$antes campo=${tester.getTopLeft(campo).dy} sub=${tester.getBottomLeft(find.text("V001-7675 · Paso 1 de 2")).dy} offset=${tester.widget<ListView>(find.byType(ListView).first).controller?.offset} max=${tester.widget<ListView>(find.byType(ListView).first).controller?.position.maxScrollExtent} vp=${tester.widget<ListView>(find.byType(ListView).first).controller?.position.viewportDimension}");
