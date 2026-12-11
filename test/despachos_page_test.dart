@@ -302,6 +302,47 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('delivery sin distrito ni dirección no se confirma', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // _Info no sabe confirmar: si algo llegara a mandarse, la prueba falla.
+    final info = informacionDespachoFromJson({
+      'venta': {'id': 1, 'documento': 'V001-1', 'moneda': 'PEN', 'total': 100},
+      'cliente': {'nombre': 'ANA RUIZ', 'telefono': '999000000'},
+      'estado': 'por_confirmar',
+      'editable': true,
+    });
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: _auth('Admin Empresa')),
+          ChangeNotifierProvider<ClientsProvider>(create: (_) => _Clients()),
+          Provider<DespachoInfoRepository>.value(value: _Info(info)),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showDespachoInfo(context, saleId: 1, documento: 'V001-1'),
+                child: const Text('abrir'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('abrir'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirmar despacho'));
+    await tester.pumpAndSettle();
+    expect(find.text('Revisa los campos marcados.'), findsOneWidget);
+    // Distrito y dirección marcados.
+    expect(find.text('Requerido'), findsAtLeastNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('la Información de despacho no se desborda en un teléfono angosto con letra grande', (tester) async {
     tester.view.physicalSize = const Size(320, 2400);
     tester.view.devicePixelRatio = 1;
