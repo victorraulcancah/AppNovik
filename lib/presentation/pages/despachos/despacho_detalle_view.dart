@@ -5,196 +5,31 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../domain/entities/despacho_almacen_entity.dart';
-import '../../../domain/entities/despacho_entity.dart';
 import '../../../domain/repositories/despacho_almacen_repository.dart';
 import '../../components/components.dart';
 import 'despacho_almacen_comun.dart';
 import 'despacho_tema.dart';
 
 // "Detalle de despacho" de un pedido ya embalado (Listo, En camino y Entregado), con el diseño del video del cliente
-// del 07/12: el envío según la modalidad, el embalaje, quién lo lleva y las filas de productos, guía, etiquetas y
-// seguimiento.
+// del 07/12: el embalaje, quién lo lleva y las filas de productos, guía, etiquetas y seguimiento. La tarjeta del
+// envío, arriba, es la misma del paso 2.
 
 const _azul = Color(0xFF2563EB);
 
 Color _azulDe(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark ? const Color(0xFF93C5FD) : _azul;
 
-/// El título del envío con su estado y la tarjeta gris con lo que registró el vendedor.
-class DespachoEnvioCard extends StatelessWidget {
-  final DespachoEmbalaje d;
-  const DespachoEnvioCard({super.key, required this.d});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final e = d.detalle;
-    final agencia = e.modalidad == ModalidadDespacho.agencia;
-    final titulo = switch (e.modalidad) {
-      ModalidadDespacho.agencia => 'Envío por agencia',
-      ModalidadDespacho.delivery => 'Delivery',
-      ModalidadDespacho.tienda => 'Retiro en tienda',
-      null => 'Despacho',
-    };
-    final domicilio = e.entregaAgencia == 'domicilio';
-    final cobro = e.cobrar && e.importe != null
-        ? 'Cobrar ${e.simbolo} ${NumberFormat('#,##0.00', 'en_US').format(e.importe)}'
-        : 'No cobrar';
-    String? propio(String? t) => t == null || t.trim().isEmpty ? null : nombrePropio(t);
-
-    // Las filas de la tarjeta: de a dos datos; uno suelto ocupa la fila.
-    final filas = <List<(String, String?)>>[
-      if (agencia) ...[
-        [('Agencia de transporte', propio(e.agencia)), ('Sucursal', propio(e.sucursal))],
-        [('Destino', propio(e.destino)), ('Pago del flete', e.pagoFlete == 'origen' ? 'Pagado en origen' : 'Pago en destino')],
-        [
-          ('Modalidad de recepción', domicilio ? 'Entrega a domicilio' : 'Recojo en agencia'),
-          // Solo cuando hay algo que cobrar.
-          if (e.cobrar) ('Cobro', cobro),
-        ],
-        if (domicilio) [('Dirección de entrega', [e.direccion, e.distrito].whereType<String>().join(', '))],
-      ],
-      if (e.modalidad == ModalidadDespacho.delivery) ...[
-        [('Dirección de entrega', e.direccion)],
-        [('Ubicación', propio(e.ubicacion))],
-        [('Referencia', e.referencia)],
-        [('Entrega', [e.fechaEntrega, e.horario].whereType<String>().join(' · ')), ('Cobro', cobro)],
-      ],
-      if (e.modalidad == ModalidadDespacho.tienda) ...[
-        [('Lugar de retiro', propio(e.almacen)), ('Fecha de retiro', e.fechaEntrega)],
-        [('Cobro', cobro)],
-      ],
-    ].map((f) => f.where((c) => c.$2 != null && c.$2!.trim().isNotEmpty).toList()).where((f) => f.isNotEmpty).toList();
-
-    final gris = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
-    Widget campo((String, String?) c) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [Text(c.$1, style: gris), const SizedBox(height: 2), Text(c.$2!, style: theme.textTheme.bodyLarge)],
-    );
-
-    final documento = e.documento;
-    final telefono = e.telefono;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            if (e.modalidad != null) ...[
-              Icon(e.modalidad!.icono, size: 20, color: _azulDe(context)),
-              const SizedBox(width: 8),
-            ],
-            Expanded(
-              child: Text(titulo, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-            ),
-            const SizedBox(width: 8),
-            DespachoEstadoPill(estado: d.estado),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Cliente / Consignatario', style: gris),
-              const SizedBox(height: 2),
-              Text(
-                propio(e.receptor) ?? '—',
-                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      documento == null ? '' : '${documento.length == 11 ? 'RUC' : 'DNI'}: $documento',
-                      style: gris,
-                    ),
-                  ),
-                  if (telefono != null) _Telefono(telefono),
-                ],
-              ),
-              if (filas.isNotEmpty) Divider(height: 24, color: scheme.outlineVariant),
-              for (var i = 0; i < filas.length; i++)
-                Padding(
-                  padding: EdgeInsets.only(top: i == 0 ? 0 : 12),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: campo(filas[i].first)),
-                      if (filas[i].length > 1) ...[const SizedBox(width: 12), Expanded(child: campo(filas[i][1]))],
-                    ],
-                  ),
-                ),
-              if (agencia) ...[
-                const SizedBox(height: 12),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.location_on_outlined, size: 18, color: _azulDe(context)),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Dirección de la agencia en Lima', style: gris),
-                          Text(e.agenciaDireccionOrigen ?? 'Pendiente de registrar', style: theme.textTheme.bodyLarge),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-              if (e.indicaciones != null) ...[
-                Divider(height: 24, color: scheme.outlineVariant),
-                campo(('Indicaciones de despacho', e.indicaciones)),
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
+/// Llama al teléfono de quien recibe.
+Future<void> llamarDespacho(BuildContext context, String numero) async {
+  var ok = false;
+  try {
+    ok = await launchUrl(Uri(scheme: 'tel', path: numero.replaceAll(' ', '')));
+  } on PlatformException {
+    ok = false;
   }
-}
-
-/// El teléfono de quien recibe: tocarlo llama.
-class _Telefono extends StatelessWidget {
-  final String numero;
-  const _Telefono(this.numero);
-
-  Future<void> _llamar(BuildContext context) async {
-    var ok = false;
-    try {
-      ok = await launchUrl(Uri(scheme: 'tel', path: numero.replaceAll(' ', '')));
-    } on PlatformException {
-      ok = false;
-    }
-    if (!ok && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No se pudo abrir el teléfono')));
-    }
+  if (!ok && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No se pudo abrir el teléfono')));
   }
-
-  @override
-  Widget build(BuildContext context) => InkWell(
-    borderRadius: BorderRadius.circular(8),
-    onTap: () => _llamar(context),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.phone_outlined, size: 18, color: _azulDe(context)),
-          const SizedBox(width: 6),
-          Text(numero, style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: _azulDe(context))),
-        ],
-      ),
-    ),
-  );
 }
 
 /// Un ícono, una etiqueta gris y el dato en grande o en negrita.
