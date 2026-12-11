@@ -98,10 +98,22 @@ void main() {
   testWidgets('con varios choferes no se elige ninguno solo; tocarlo lo elige', (tester) async {
     final repo = await _abrir(tester, choferes: const [_gustavo, {'id': 8, 'name': 'LUIS ROJAS'}]);
     expect(find.byIcon(Icons.check), findsNothing);
+    // Sin responsable no sale: el botón está apagado.
+    await _marcar(tester);
+    expect(repo.salidas, isEmpty);
     await tester.tap(find.text('Luis Rojas'));
     await tester.pumpAndSettle();
     await _marcar(tester);
     expect(repo.salidas.single.chofer, 8);
+  });
+
+  testWidgets('otra persona sin nombre no deja marcar en camino', (tester) async {
+    await _abrir(tester, choferes: const []);
+    final boton = find.widgetWithText(FilledButton, 'Marcar en camino');
+    expect(tester.widget<FilledButton>(boton).onPressed, isNull);
+    await tester.enterText(find.byType(TextField).first, 'JUAN PEREZ');
+    await tester.pump();
+    expect(tester.widget<FilledButton>(boton).onPressed, isNotNull);
   });
 
   testWidgets('el chofer se lo lleva él, sin pestañas', (tester) async {

@@ -103,10 +103,21 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('las indicaciones se abren en una ventana, con el estilo de despacho', (tester) async {
+    await _pantalla(tester, const ScreenLook(scale: 1.0, size: Size(390, 1200)));
+    await tester.tap(find.byTooltip('Indicaciones de despacho'));
+    await tester.pumpAndSettle();
+    expect(find.text('El vendedor no dejó indicaciones para este despacho.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Cerrar'));
+    await tester.pumpAndSettle();
+    expect(find.text('El vendedor no dejó indicaciones para este despacho.'), findsNothing);
+  });
+
   for (final look in screenLooks) {
     testWidgets('se ve bien (${look.label})', (tester) async {
       await _pantalla(tester, look);
-      // A 320 px "Guardar y salir" (del pie, común) se achica y el medidor solo ve el borde suavizado de la letra:
+      // A 320 px los textos del pie se achican y el medidor solo ve el borde suavizado de la letra:
       // ahí se revisa solo que nada se desborde.
       await expectLooksRight(tester, look, contrast: look.size.width >= 360);
     });

@@ -39,7 +39,9 @@ class DespachoVerificacionView extends StatefulWidget {
 }
 
 class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
-  late final _codigo = TextEditingController(text: widget.producto.codigoOk ? widget.producto.codBarra ?? '' : '');
+  late final _codigo = TextEditingController(
+    text: widget.producto.codigoOk ? widget.producto.codBarra ?? widget.producto.codigo : '',
+  );
   final _serie = TextEditingController();
   final _serieFoco = FocusNode();
   late final List<String> _series = [...widget.producto.series];
@@ -51,7 +53,13 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
   DespachoProductoPreparacion get _p => widget.producto;
   int get _total => _p.unidades;
 
-  bool get _codigoOk => _p.codBarra != null && _codigo.text.trim() == _p.codBarra!.trim();
+  /// Vale el código de barras o el código del producto en el sistema (video del cliente del 10/12).
+  bool get _codigoOk {
+    final leido = _codigo.text.trim();
+    if (leido.isEmpty) return false;
+    return leido == _p.codBarra?.trim() || leido.toLowerCase() == _p.codigo.trim().toLowerCase();
+  }
+
   bool get _codigoMal => _codigo.text.trim().isNotEmpty && !_codigoOk;
   bool get _cambiado => _codigoOk != _p.codigoOk || _series.join('|') != _p.series.join('|');
 
@@ -110,10 +118,10 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
   Widget _seccion(BuildContext context, String titulo, {String? derecha, Color? colorDerecha}) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(top: 20, bottom: 10),
+      padding: const EdgeInsets.only(top: 18, bottom: 8),
       child: Row(
         children: [
-          Text(titulo, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+          Text(titulo, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -133,13 +141,16 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
   InputDecoration _campo(BuildContext context, {required String hint, Widget? prefijo, Widget? sufijo, bool mal = false}) {
     final scheme = Theme.of(context).colorScheme;
     OutlineInputBorder borde(Color color, [double ancho = 1]) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(10),
       borderSide: BorderSide(color: color, width: ancho),
     );
     return InputDecoration(
       hintText: hint,
       hintMaxLines: 1,
-      fillColor: scheme.surfaceContainerLowest,
+      // Chica para que el aviso del campo entre entero junto a los dos botones.
+      hintStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+      prefixIconConstraints: const BoxConstraints(minWidth: 38, minHeight: 24),
       prefixIcon: prefijo,
       suffixIcon: sufijo,
       counterText: '',
@@ -151,22 +162,20 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
 
   /// El botón celeste de la cámara, a la derecha de cada campo.
   Widget _escanear(BuildContext context, ValueChanged<String> onScanned) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.only(left: 10),
+      padding: const EdgeInsets.only(left: 8),
       child: BarcodeScanButton(
         onScanned: onScanned,
         style: IconButton.styleFrom(
-          fixedSize: const Size(56, 56),
-          backgroundColor: dark ? const Color(0xFF1E3A5F) : const Color(0xFFE8F1FF),
-          foregroundColor: dark ? const Color(0xFF93C5FD) : const Color(0xFF1D4ED8),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          fixedSize: const Size(48, 48),
+          backgroundColor: scheme.primaryContainer,
+          foregroundColor: scheme.onPrimaryContainer,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         ),
       ),
     );
   }
-
-  Color _fondoSuave(ColorScheme scheme) => scheme.surfaceContainerHighest.withValues(alpha: 0.55);
 
   /// Solicitado, verificado y pendiente, con su barra (diseño del cliente).
   Widget _resumen(BuildContext context, int verificadas) {
@@ -177,13 +186,13 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(etiqueta, style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
-          const SizedBox(height: 6),
+          Text(etiqueta, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+          const SizedBox(height: 4),
           Text(
             valor,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.headlineMedium?.copyWith(
+            style: theme.textTheme.headlineSmall?.copyWith(
               fontWeight: FontWeight.w800,
               color: color,
               fontFeatures: const [FontFeature.tabularFigures()],
@@ -193,8 +202,12 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
       ),
     );
     return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: _fondoSuave(scheme), borderRadius: BorderRadius.circular(16)),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        border: Border.all(color: scheme.outlineVariant),
+        borderRadius: BorderRadius.circular(12),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -205,15 +218,30 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
               dato('Pendiente', '${(_total - verificadas).clamp(0, _total)}'),
             ],
           ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: _total == 0 ? 0 : (verificadas / _total).clamp(0.0, 1.0),
-              minHeight: 6,
-              color: verde,
-              backgroundColor: scheme.outlineVariant,
-            ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    value: _total == 0 ? 0 : (verificadas / _total).clamp(0.0, 1.0),
+                    minHeight: 6,
+                    color: verde,
+                    backgroundColor: scheme.outlineVariant,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              // Sin redondear hacia arriba: 100% solo cuando están todas.
+              Text(
+                '${_total == 0 ? 0 : verificadas.clamp(0, _total) * 100 ~/ _total}%',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
           ),
           if (_p.verificado) ...[
             const SizedBox(height: 12),
@@ -240,26 +268,48 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final s = i < _series.length ? _series[i] : null;
-    final tenue = theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant);
+    final texto = s ?? (_p.verificado ? 'Sin serie' : 'Pendiente');
+    // Las unidades van juntas en un solo recuadro, separadas con líneas: cada fila dibuja su parte.
+    final linea = BorderSide(color: scheme.outlineVariant);
+    final primera = i == 0;
+    final ultima = i == _total - 1;
+    const radio = Radius.circular(12);
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.only(left: 16),
-      constraints: const BoxConstraints(minHeight: 56),
-      decoration: BoxDecoration(color: _fondoSuave(scheme), borderRadius: BorderRadius.circular(14)),
+      padding: const EdgeInsets.only(left: 14),
+      constraints: const BoxConstraints(minHeight: 48),
+      foregroundDecoration: _RecuadroDeFila(color: linea.color, primera: primera, ultima: ultima, radio: radio),
       child: Row(
         children: [
           Text(
             'Unidad ${'${i + 1}'.padLeft(2, '0')}',
-            style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
+            style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              s ?? (_p.verificado ? 'Sin serie' : 'Pendiente'),
-              textAlign: TextAlign.end,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: s == null ? tenue : theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: s != null
+                  ? Text(
+                      texto,
+                      textAlign: TextAlign.end,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                    )
+                  // "Pendiente" en su etiqueta gris.
+                  : Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        texto,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ),
             ),
           ),
           const SizedBox(width: 8),
@@ -292,7 +342,6 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
     final scheme = theme.colorScheme;
     final verde = despachoVerde(context);
     final verificadas = _p.verificado ? _total : _series.length;
-    final tieneCodigo = _p.codBarra != null;
     final completas = _series.length >= _total;
 
     final cabecera = <Widget>[
@@ -309,7 +358,7 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
             child: TextField(
               key: const Key('codigo-barras'),
               controller: _codigo,
-              enabled: widget.editable && tieneCodigo && !_guardando,
+              enabled: widget.editable && !_guardando,
               // Texto libre como la web: hay códigos de barras con letras.
               keyboardType: TextInputType.visiblePassword,
               autocorrect: false,
@@ -319,7 +368,7 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
               onSubmitted: (_) => _serieFoco.requestFocus(),
               decoration: _campo(
                 context,
-                hint: tieneCodigo ? 'Escanear o ingresar código' : 'Sin código de barras',
+                hint: 'Escanear o ingresar código',
                 prefijo: const Icon(CupertinoIcons.barcode),
                 sufijo: _codigoOk
                     ? Icon(Icons.check_circle, color: verde)
@@ -328,7 +377,7 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
               ),
             ),
           ),
-          if (widget.editable && tieneCodigo)
+          if (widget.editable)
             _escanear(context, (code) {
               _codigo.text = code.trim();
               _alCambiarCodigo();
@@ -356,13 +405,23 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
                 decoration: _campo(
                   context,
                   hint: completas ? 'Ya están todas las unidades' : 'Escanear o ingresar serie',
-                  sufijo: IconButton(
-                    tooltip: 'Agregar serie',
-                    icon: const Icon(Icons.add),
-                    onPressed: completas ? null : _agregarSerie,
-                  ),
+                  prefijo: const Icon(Icons.pin_outlined),
                 ),
               ),
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              tooltip: 'Agregar serie',
+              icon: const Icon(Icons.add),
+              // Celeste sin borde, como el de la cámara (ejemplo del cliente).
+              style: IconButton.styleFrom(
+                fixedSize: const Size(48, 48),
+                backgroundColor: scheme.primaryContainer,
+                disabledBackgroundColor: scheme.primaryContainer.withValues(alpha: 0.5),
+                foregroundColor: scheme.onSurface,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              onPressed: completas || _guardando ? null : _agregarSerie,
             ),
             _escanear(context, completas ? (_) {} : _agregarSerie),
           ],
@@ -395,7 +454,7 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
                         ),
                         // Qué producto se está verificando (tocando la foto se ve en grande).
                         Text(
-                          '${_p.codigo} · ${_p.nombre}',
+                          [_p.codigo, _p.categoria, _p.marca].whereType<String>().join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
@@ -430,6 +489,46 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
         ),
       ),
     );
+  }
+}
+
+/// El borde de una fila dentro de un recuadro de filas: los lados, la línea de abajo y, en la primera y la última,
+/// las esquinas redondeadas.
+class _RecuadroDeFila extends Decoration {
+  final Color color;
+  final bool primera;
+  final bool ultima;
+  final Radius radio;
+  const _RecuadroDeFila({required this.color, required this.primera, required this.ultima, required this.radio});
+
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) => _PintorDeFila(this);
+}
+
+class _PintorDeFila extends BoxPainter {
+  final _RecuadroDeFila d;
+  _PintorDeFila(this.d);
+
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    final area = offset & configuration.size!;
+    final pincel = Paint()
+      ..color = d.color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    // El recuadro se alarga fuera de la fila por donde sigue otra y se recorta: así solo quedan sus lados.
+    final recuadro = Rect.fromLTRB(
+      area.left + 0.5,
+      d.primera ? area.top + 0.5 : area.top - 20,
+      area.right - 0.5,
+      d.ultima ? area.bottom - 0.5 : area.bottom + 20,
+    );
+    canvas
+      ..save()
+      ..clipRect(area)
+      ..drawRRect(RRect.fromRectAndRadius(recuadro, d.radio), pincel);
+    if (!d.ultima) canvas.drawLine(area.bottomLeft.translate(0, -0.5), area.bottomRight.translate(0, -0.5), pincel);
+    canvas.restore();
   }
 }
 

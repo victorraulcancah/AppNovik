@@ -4,16 +4,20 @@ import 'package:app_novik/data/models/despacho_almacen_model.dart';
 import 'package:app_novik/domain/entities/despacho_almacen_entity.dart';
 import 'package:app_novik/domain/repositories/despacho_almacen_repository.dart';
 import 'package:app_novik/presentation/pages/despachos/despacho_embalaje_view.dart';
+import 'package:app_novik/presentation/pages/despachos/despacho_tema.dart';
 import 'package:app_novik/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+import 'support/screen_look.dart';
+
 typedef _Guardado = ({int? bultos, double? peso, bool conGuia});
 
 class _Repo implements DespachoAlmacenRepository {
   final double pesoCalculado;
-  _Repo(this.pesoCalculado);
+  final Map<String, dynamic>? detalle;
+  _Repo(this.pesoCalculado, {this.detalle});
 
   final guardados = <_Guardado>[];
 
@@ -25,6 +29,7 @@ class _Repo implements DespachoAlmacenRepository {
       'paso': 2,
       'pesoCalculado': pesoCalculado,
       'puedePreparar': true,
+      'detalle': ?detalle,
       'historial': [
         {'titulo': 'Despacho confirmado', 'estado': 'por_preparar', 'fecha': '2026-12-05 12:34:00', 'por': 'Gustavo M.'},
       ],
@@ -70,6 +75,54 @@ Future<_Repo> _pantalla(WidgetTester tester, {double pesoCalculado = 0}) async {
 String _texto(WidgetTester tester, String key) => tester.widget<TextField>(find.byKey(Key(key))).controller!.text;
 
 void main() {
+  // La tarjeta del vendedor, la guía y las etiquetas en un teléfono angosto, con letra grande y en modo oscuro.
+  for (final look in screenLooks) {
+    testWidgets('el paso 2 se ve bien (${look.label})', (tester) async {
+      await prepareLook(tester, look);
+      final repo = _Repo(
+        0,
+        detalle: const {
+          'modalidad': 'agencia',
+          'receptor': 'BATERIAS MIRENE SOCIEDAD ANONIMA CERRADA',
+          'documento': '20615725561',
+          'telefono': '+51 984 881 550',
+          'agencia': 'TRANSPORTES SHALOM EMPRESARIAL',
+          'sucursal': 'SEDE PIURA CENTRO',
+          'entregaAgencia': 'domicilio',
+          'pagoFlete': 'destino',
+          'direccion': 'Av. Grau 1250 interior 3, urbanización San Eduardo',
+          'ubicacion': 'Piura, Piura, Piura',
+          'referencia': 'Frente al parque principal.',
+          'indicaciones': 'Coordinar con el cliente antes de la entrega.',
+        },
+      );
+      await tester.pumpWidget(
+        Provider<DespachoAlmacenRepository>.value(
+          value: repo,
+          child: lookApp(
+            look,
+            home: Scaffold(
+              body: DespachoTema(
+                child: DespachoEmbalajeView(
+                  saleId: 1,
+                  onCambio: () {},
+                  onGuardado: () {},
+                  onVerProductos: () {},
+                  onCerrar: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.drag(find.byType(ListView), const Offset(0, -1200));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('bultos y peso van lado a lado y se guardan solos, igual que la guía', (tester) async {
     final repo = await _pantalla(tester);
     expect(find.text('Peso no registrado. Ingresar manualmente.'), findsOneWidget);
@@ -81,10 +134,11 @@ void main() {
     await tester.enterText(peso, '12.5');
     await tester.pump(const Duration(seconds: 1));
     expect(repo.guardados.last, (bultos: 4, peso: 12.5, conGuia: false));
-    expect(find.text('4 etiquetas disponibles'), findsOneWidget);
+    expect(find.text('4 etiquetas'), findsOneWidget);
 
     final etiquetas = tester.getTopLeft(find.text('Etiquetas de despacho'));
-    await tester.tap(find.text('Con guía'));
+    expect(find.text('Sin guía'), findsOneWidget);
+    await tester.tap(find.byType(Switch));
     await tester.pump(const Duration(seconds: 1));
     expect(repo.guardados.last.conGuia, isTrue);
     expect(find.text('Registrar guía'), findsOneWidget);

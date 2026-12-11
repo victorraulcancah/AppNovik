@@ -17,11 +17,15 @@ enum AppModalTone {
 
   /// Acciones delicadas pero reversibles o de cierre (anular).
   warning,
+
+  /// Cabecera blanca con el ícono en un recuadro suave (diseños del cliente para Despachos). El botón principal
+  /// toma el color del tema.
+  claro,
 }
 
 extension on AppModalTone {
   List<Color> get headerColors => switch (this) {
-        AppModalTone.normal => const [AppTheme.brandDark, AppTheme.brandDarkAlt],
+        AppModalTone.normal || AppModalTone.claro => const [AppTheme.brandDark, AppTheme.brandDarkAlt],
         AppModalTone.danger => const [Color(0xFF7F1D1D), Color(0xFF991B1B)],
         AppModalTone.warning => const [Color(0xFF78350F), Color(0xFF92400E)],
       };
@@ -30,7 +34,7 @@ extension on AppModalTone {
   Color buttonColor(Brightness brightness) {
     final dark = brightness == Brightness.dark;
     return switch (this) {
-      AppModalTone.normal => AppTheme.strongFill(brightness),
+      AppModalTone.normal || AppModalTone.claro => AppTheme.strongFill(brightness),
       AppModalTone.danger =>
         dark ? const Color(0xFFDC2626) : const Color(0xFFB91C1C),
       AppModalTone.warning =>
@@ -69,6 +73,7 @@ extension on AppModalTone {
 ///   responde `true` y el detalle sigue a la vista mientras se abre el formulario encima.
 /// - [fixedHeight]: la ventana tiene un alto fijo (no crece ni se encoge con el contenido ni se
 ///   mueve con el teclado, que queda encima). Para buscadores, cuya lista cambia al escribir.
+/// - [theme]: cambia el tema solo dentro del modal (el de Despachos).
 Future<bool?> showAppModal(
   BuildContext context, {
   required String title,
@@ -88,6 +93,7 @@ Future<bool?> showAppModal(
   Object? paneId,
   bool keepPaneOpen = false,
   bool fixedHeight = false,
+  ThemeData Function(ThemeData base)? theme,
 }) {
   assert(child != null || (tabs != null && tabs.isNotEmpty), 'Pasa child o tabs');
   final isTablet =
@@ -99,25 +105,28 @@ Future<bool?> showAppModal(
     bool fill = false,
     bool underKeyboard = false,
     void Function([bool? result])? onClose,
-  }) => _AppModalContent(
-        title: title,
-        subtitle: subtitle,
-        icon: icon,
-        tone: tone,
-        primaryLabel: primaryLabel,
-        secondaryLabel: secondaryLabel,
-        onPrimary: onPrimary,
-        formKey: formKey,
-        primaryEnabled: primaryEnabled,
-        error: error,
-        tabs: tabs,
-        tabsController: tabsController,
-        showHandle: handle,
-        fill: fill,
-        underKeyboard: underKeyboard,
-        onClose: onClose,
-        child: child,
-      );
+  }) {
+    final content = _AppModalContent(
+      title: title,
+      subtitle: subtitle,
+      icon: icon,
+      tone: tone,
+      primaryLabel: primaryLabel,
+      secondaryLabel: secondaryLabel,
+      onPrimary: onPrimary,
+      formKey: formKey,
+      primaryEnabled: primaryEnabled,
+      error: error,
+      tabs: tabs,
+      tabsController: tabsController,
+      showHandle: handle,
+      fill: fill,
+      underKeyboard: underKeyboard,
+      onClose: onClose,
+      child: child,
+    );
+    return theme == null ? content : Theme(data: theme(Theme.of(ctx)), child: content);
+  }
 
   // Dos paneles: el detalle va a la derecha, sin abrir nada encima.
   if (pane != null && pane.isWide) {
@@ -328,7 +337,8 @@ class _AppModalContentState extends State<_AppModalContent> {
     return FilledButton(
       style: FilledButton.styleFrom(
         minimumSize: const Size(0, 52),
-        backgroundColor: widget.tone.buttonColor(brightness),
+        // En el tono claro manda el tema (el azul de Despachos).
+        backgroundColor: widget.tone == AppModalTone.claro ? null : widget.tone.buttonColor(brightness),
         foregroundColor: Colors.white,
       ),
       onPressed: (_busy || !enabled) ? null : _confirm,
@@ -347,6 +357,8 @@ class _AppModalContentState extends State<_AppModalContent> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final hasPrimary = widget.primaryLabel != null;
+    final claro = widget.tone == AppModalTone.claro;
+    final titulo = claro ? scheme.onSurface : Colors.white;
 
     final tabs = _tabs;
     Widget body = tabs != null
@@ -365,13 +377,18 @@ class _AppModalContentState extends State<_AppModalContent> {
           // Cabecera con fondo: asa, ícono, título, subtítulo y cierre.
           Container(
             padding: EdgeInsets.fromLTRB(16, widget.showHandle ? 8 : 14, 8, 14),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: widget.tone.headerColors,
-              ),
-            ),
+            decoration: claro
+                ? BoxDecoration(
+                    color: scheme.surfaceContainerLowest,
+                    border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+                  )
+                : BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: widget.tone.headerColors,
+                    ),
+                  ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -381,7 +398,7 @@ class _AppModalContentState extends State<_AppModalContent> {
                     height: 4,
                     margin: const EdgeInsets.only(bottom: 10),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.4),
+                      color: claro ? scheme.outlineVariant : Colors.white.withValues(alpha: 0.4),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -393,10 +410,10 @@ class _AppModalContentState extends State<_AppModalContent> {
                         width: 44,
                         height: 44,
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.16),
+                          color: claro ? scheme.surfaceContainerHigh : Colors.white.withValues(alpha: 0.16),
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Icon(widget.icon, color: Colors.white),
+                        child: Icon(widget.icon, color: claro ? scheme.onSurfaceVariant : Colors.white),
                       ),
                       const SizedBox(width: 12),
                     ],
@@ -410,7 +427,7 @@ class _AppModalContentState extends State<_AppModalContent> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.titleMedium?.copyWith(
-                              color: Colors.white,
+                              color: titulo,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -421,7 +438,7 @@ class _AppModalContentState extends State<_AppModalContent> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.bodySmall?.copyWith(
-                                color: Colors.white.withValues(alpha: 0.78),
+                                color: claro ? scheme.onSurfaceVariant : Colors.white.withValues(alpha: 0.78),
                               ),
                             ),
                           ],
@@ -470,14 +487,16 @@ class _AppModalContentState extends State<_AppModalContent> {
                   Expanded(
                     flex: 2,
                     child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: scheme.onSurface,
-                        side: BorderSide(color: scheme.outline),
-                        minimumSize: const Size(0, 52),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppTheme.radius),
-                        ),
-                      ),
+                      style: claro
+                          ? OutlinedButton.styleFrom(minimumSize: const Size(0, 52))
+                          : OutlinedButton.styleFrom(
+                              foregroundColor: scheme.onSurface,
+                              side: BorderSide(color: scheme.outline),
+                              minimumSize: const Size(0, 52),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(AppTheme.radius),
+                              ),
+                            ),
                       onPressed: _busy ? null : () => _close(),
                       child: Text(widget.secondaryLabel),
                     ),

@@ -57,6 +57,9 @@ class DespachoPreparacion {
   final String documento;
   final String? cliente;
   final ModalidadDespacho? modalidad;
+
+  /// Indicaciones de despacho del vendedor: se ven desde "Por preparar" (video del cliente del 10/12).
+  final String? indicaciones;
   final EstadoDespacho estado;
 
   /// 1 = preparación; 2 = embalaje y documentación (también en Listo, En camino y Entregado).
@@ -81,6 +84,7 @@ class DespachoPreparacion {
   const DespachoPreparacion({
     this.codigo,
     this.esChofer = false,
+    this.indicaciones,
     required this.saleId,
     required this.documento,
     required this.cliente,

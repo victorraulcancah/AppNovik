@@ -35,10 +35,13 @@ bool _privilegiado(SessionContextEntity? s) => s != null && _rolesPrivilegiados.
 bool despachosConReportes(SessionContextEntity? s) =>
     _privilegiado(s) || (s?.hasRole('Contador') ?? false) || (s?.hasRole('jefe de almacén') ?? false);
 
-/// Pestaña Ajustes (agencias de envío): privilegiados y vendedor que no es de almacén ni chofer (como la web).
+/// Pestaña Ajustes (agencias de envío): privilegiados, jefe de almacén y vendedor que no es de almacén ni chofer (como
+/// la web).
 bool despachosConAjustes(SessionContextEntity? s) =>
     s != null &&
-    (_privilegiado(s) || (s.hasRole('Vendedor') && !(_rolesAlmacen.any(s.hasRole) || s.hasRole(_rolChofer))));
+    (_privilegiado(s) ||
+        s.hasRole('jefe de almacén') ||
+        (s.hasRole('Vendedor') && !(_rolesAlmacen.any(s.hasRole) || s.hasRole(_rolChofer))));
 
 /// Módulo Gestión de despachos (en la web, "Gestión Despachos"): los pedidos a despachar en sus 6 estados (por
 /// confirmar, por preparar, preparando, listo, en camino, entregado). Las tarjetas de estado cuentan y filtran; se
@@ -744,7 +747,8 @@ class _DespachoCard extends StatelessWidget {
                               f.documento,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+                              // Chico: lo que resalta es el cliente (video del 10/12).
+                              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
                             ),
                     ),
                     if (f.fecha != null) Text(_fecha.format(f.fecha!), style: tenue),
@@ -777,7 +781,7 @@ class _DespachoCard extends StatelessWidget {
                           nombrePropio(f.cliente!),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w700),
+                          style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
                         ),
                       // Listos y En camino (diseño del cliente): también el chofer ve el nombre del ejecutivo.
                       if (_reparto)
@@ -969,7 +973,7 @@ class _DocumentoVentaState extends State<_DocumentoVenta> {
               widget.documento,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+              style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
             ),
           ),
         ),

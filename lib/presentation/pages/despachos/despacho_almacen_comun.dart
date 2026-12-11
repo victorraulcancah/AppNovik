@@ -6,9 +6,9 @@ import 'package:intl/intl.dart';
 
 import '../../../domain/entities/despacho_almacen_entity.dart';
 import '../../../domain/entities/despacho_entity.dart';
-import '../../../theme/app_theme.dart';
 import '../../widgets/product_image.dart';
 import '../../widgets/product_image_viewer.dart';
+import 'despacho_tema.dart';
 
 // Piezas comunes de la preparación, el embalaje y la entrega de un pedido (pantalla del "ojito" de la web).
 
@@ -18,7 +18,7 @@ Color despachoVerde(BuildContext context) =>
 
 /// El azul de "en preparación" de los diseños del cliente.
 Color despachoAzul(BuildContext context) =>
-    Theme.of(context).brightness == Brightness.dark ? const Color(0xFF93C5FD) : const Color(0xFF2563EB);
+    Theme.of(context).brightness == Brightness.dark ? const Color(0xFF93C5FD) : despachoAzulBoton;
 
 /// El color de un estado, ajustado para leerse como texto en claro y en oscuro.
 Color despachoTextoDe(BuildContext context, Color base) {
@@ -78,28 +78,69 @@ class DespachoEstadoPill extends StatelessWidget {
   }
 }
 
-/// La modalidad (Delivery, Agencia, Retiro) en un recuadro con su ícono.
-class DespachoModalidadChip extends StatelessWidget {
-  final ModalidadDespacho modalidad;
-  const DespachoModalidadChip({super.key, required this.modalidad});
+/// Las indicaciones de despacho del vendedor en la preparación (videos del cliente del 10/12): antes solo salían en
+/// el embalaje. Un botón al lado de la modalidad, con 1 (ámbar) o 0 (gris), que las abre en una ventana.
+class DespachoIndicaciones extends StatelessWidget {
+  final String? texto;
+  const DespachoIndicaciones({super.key, required this.texto});
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        border: Border.all(color: scheme.outlineVariant),
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    const ambar = Color(0xFFF59E0B);
+    final hay = texto != null && texto!.trim().isNotEmpty;
+    final color = hay ? (dark ? const Color(0xFFFCD34D) : const Color(0xFFB45309)) : scheme.onSurfaceVariant;
+    return Tooltip(
+      message: 'Indicaciones de despacho',
+      child: Material(
+        color: hay
+            ? (dark ? ambar.withValues(alpha: 0.18) : const Color(0xFFFEF3C7))
+            : scheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => _abrir(context, hay),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.chat_outlined, size: 18, color: color),
+                const SizedBox(width: 6),
+                Text(
+                  hay ? '1' : '0',
+                  style: theme.textTheme.bodyMedium?.copyWith(color: color, fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(modalidad.icono, size: 16, color: despachoTextoDe(context, const Color(0xFF0284C7))),
-          const SizedBox(width: 6),
-          Text(modalidad.lista, style: Theme.of(context).textTheme.bodySmall),
-        ],
-      ),
+    );
+  }
+
+  void _abrir(BuildContext context, bool hay) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        final theme = Theme.of(ctx);
+        return AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.chat_outlined, color: Color(0xFFF59E0B)),
+              SizedBox(width: 8),
+              Expanded(child: Text('Indicaciones de despacho')),
+            ],
+          ),
+          content: Text(
+            hay ? texto! : 'El vendedor no dejó indicaciones para este despacho.',
+            style: theme.textTheme.bodyLarge?.copyWith(color: hay ? null : theme.colorScheme.onSurfaceVariant),
+          ),
+          actions: [FilledButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cerrar'))],
+        );
+      },
     );
   }
 }
@@ -307,10 +348,10 @@ class DespachoPie extends StatelessWidget {
           child: OutlinedButton(
             style: OutlinedButton.styleFrom(
               foregroundColor: scheme.onSurface,
-              side: BorderSide(color: scheme.outline),
+              side: BorderSide(color: scheme.outlineVariant),
               minimumSize: const Size(0, 52),
               padding: const EdgeInsets.symmetric(horizontal: 8),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radius)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
             onPressed: cargando ? null : onSecundario,
             child: etiqueta(secundario, iconoSecundario),
@@ -324,8 +365,10 @@ class DespachoPie extends StatelessWidget {
               style: FilledButton.styleFrom(
                 minimumSize: const Size(0, 52),
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                backgroundColor: AppTheme.strongFill(theme.brightness),
+                // El azul del PDF del cliente.
+                backgroundColor: despachoAzulBoton,
                 foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
               onPressed: cargando ? null : onPrincipal,
               child: cargando

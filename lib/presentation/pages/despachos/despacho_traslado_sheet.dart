@@ -8,6 +8,7 @@ import '../../components/components.dart';
 import '../../utils/success_snack.dart';
 import 'despacho_almacen_comun.dart';
 import 'despacho_detalle_view.dart' show DespachoBotonSalida;
+import 'despacho_tema.dart';
 
 /// "Iniciar traslado" (diseño del cliente, 07/12), al tocar "Marcar en camino": el pedido listo sale del almacén.
 /// Almacén dice quién lo lleva: un chofer registrado u otra persona (se escribe su nombre); el chofer que lo marca se
@@ -20,8 +21,8 @@ Future<bool> showDespachoEnCamino(BuildContext context, {required DespachoEmbala
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    backgroundColor: Theme.of(context).colorScheme.surfaceContainerLowest,
-    builder: (_) => _IniciarTraslado(repo: repo, embalaje: embalaje),
+    backgroundColor: despachoTema(Theme.of(context)).colorScheme.surface,
+    builder: (_) => DespachoTema(child: _IniciarTraslado(repo: repo, embalaje: embalaje)),
   );
   if (mensaje == null) return false;
   if (context.mounted) showSuccessSnack(context, mensaje);
@@ -51,6 +52,10 @@ class _IniciarTrasladoState extends State<_IniciarTraslado> {
   String? _error;
 
   bool get _agencia => widget.embalaje.detalle.modalidad == ModalidadDespacho.agencia;
+
+  /// Sin decir quién lo lleva no sale (PDF del cliente): el botón queda apagado.
+  bool get _conResponsable =>
+      widget.embalaje.esChofer || (_otra ? _nombre.text.trim().isNotEmpty : _chofer != null);
 
   @override
   void dispose() {
@@ -107,17 +112,26 @@ class _IniciarTrasladoState extends State<_IniciarTraslado> {
         selected: elegida,
         child: Material(
           color: scheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(12),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: scheme.outlineVariant),
+          ),
           child: InkWell(
             borderRadius: BorderRadius.circular(12),
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(12),
               child: Row(
                 children: [
-                  Icon(Icons.person_outline, color: gris),
+                  CircleAvatar(
+                    radius: 17,
+                    backgroundColor: scheme.primaryContainer,
+                    child: Icon(Icons.person_outline, size: 20, color: azul),
+                  ),
                   const SizedBox(width: 12),
-                  Expanded(child: Text(texto, style: theme.textTheme.bodyLarge)),
+                  Expanded(
+                    child: Text(texto, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                  ),
                   SizedBox(width: 22, child: elegida ? Icon(Icons.check, size: 22, color: azul) : null),
                 ],
               ),
@@ -126,39 +140,6 @@ class _IniciarTrasladoState extends State<_IniciarTraslado> {
         ),
       ),
     );
-
-    Widget pestana(String texto, bool otra) {
-      final elegida = _otra == otra;
-      return Expanded(
-        child: Semantics(
-          button: true,
-          selected: elegida,
-          child: InkWell(
-            onTap: () {
-              FocusScope.of(context).unfocus();
-              setState(() => _otra = otra);
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: elegida ? azul : scheme.outlineVariant, width: 3)),
-              ),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  texto,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: elegida ? azul : gris,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
 
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -203,19 +184,23 @@ class _IniciarTrasladoState extends State<_IniciarTraslado> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('Responsable del traslado', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 8),
+                  Text('Responsable del traslado', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 10),
                   if (e.esChofer)
                     persona('Tú llevas este pedido', elegida: true)
                   else ...[
-                    Row(
-                      children: [
-                        pestana('Chofer registrado', false),
-                        const SizedBox(width: 20),
-                        pestana('Otra persona', true),
+                    DespachoSelector<bool>(
+                      valor: _otra,
+                      onChanged: (otra) {
+                        FocusScope.of(context).unfocus();
+                        setState(() => _otra = otra);
+                      },
+                      opciones: const [
+                        (valor: false, titulo: 'Chofer registrado'),
+                        (valor: true, titulo: 'Otra persona'),
                       ],
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
                     // Las dos pestañas miden lo mismo (la más alta): la hoja no se mueve al cambiar.
                     IndexedStack(
                       index: _otra ? 1 : 0,
@@ -238,16 +223,13 @@ class _IniciarTrasladoState extends State<_IniciarTraslado> {
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            etiqueta('Nombre'),
+                            etiqueta('Nombre del responsable'),
                             TextField(
                               controller: _nombre,
                               maxLength: 120,
                               textCapitalization: TextCapitalization.characters,
-                              decoration: const InputDecoration(
-                                hintText: 'Quién lleva el pedido',
-                                prefixIcon: Icon(Icons.person_outline),
-                                counterText: '',
-                              ),
+                              onChanged: (_) => setState(() {}),
+                              decoration: const InputDecoration(hintText: '¿Quién lleva el pedido?', counterText: ''),
                             ),
                           ],
                         ),
@@ -262,7 +244,6 @@ class _IniciarTrasladoState extends State<_IniciarTraslado> {
                       maxLength: 60,
                       decoration: InputDecoration(
                         hintText: 'Clave o guía de ${e.detalle.agencia ?? 'la agencia'}',
-                        prefixIcon: const Icon(Icons.confirmation_number_outlined),
                         counterText: '',
                       ),
                     ),
@@ -273,7 +254,11 @@ class _IniciarTrasladoState extends State<_IniciarTraslado> {
           ),
           if (_error != null)
             Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 12), child: ErrorBanner(message: _error!)),
-          DespachoBotonSalida(texto: 'Marcar en camino', cargando: _enviando, onPressed: _marcar),
+          DespachoBotonSalida(
+            texto: 'Marcar en camino',
+            cargando: _enviando,
+            onPressed: _conResponsable ? _marcar : null,
+          ),
         ],
       ),
     );

@@ -9,6 +9,7 @@ import '../../../domain/entities/despacho_entity.dart';
 import '../../../domain/repositories/despacho_almacen_repository.dart';
 import '../../components/components.dart';
 import 'despacho_almacen_comun.dart';
+import 'despacho_tema.dart';
 
 // "Detalle de despacho" de un pedido ya embalado (Listo, En camino y Entregado), con el diseño del video del cliente
 // del 07/12: el envío según la modalidad, el embalaje, quién lo lleva y las filas de productos, guía, etiquetas y
@@ -393,9 +394,9 @@ class DespachoBotonSalida extends StatelessWidget {
           child: FilledButton(
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(52),
-              backgroundColor: _azul,
+              backgroundColor: despachoAzulBoton,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
             onPressed: cargando ? null : onPressed,
             child: cargando

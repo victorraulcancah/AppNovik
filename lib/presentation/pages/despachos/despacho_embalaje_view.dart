@@ -17,6 +17,7 @@ import 'despacho_comprobante.dart';
 import 'despacho_detalle_view.dart';
 import 'despacho_etiquetas.dart';
 import 'despacho_salida_entrega.dart';
+import 'despacho_tema.dart';
 import 'despacho_traslado_sheet.dart';
 
 enum _Guardado { si, guardando, no }
@@ -334,41 +335,30 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
               children: [
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Embalaje y documentación',
-                            style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 2),
-                          Row(
-                            children: [
-                              Icon(Icons.check_circle_outline, size: 16, color: verde),
-                              const SizedBox(width: 4),
-                              Flexible(
-                                child: Text(
-                                  '${d.verificadas} de ${d.unidades} unidades verificadas',
-                                  style: theme.textTheme.bodySmall?.copyWith(color: verde),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
+                      child: Text(
+                        'Embalaje y documentación',
+                        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Wrap(
-                      direction: Axis.vertical,
-                      crossAxisAlignment: WrapCrossAlignment.end,
-                      spacing: 6,
-                      children: [
-                        DespachoEstadoPill(estado: d.estado),
-                        if (d.detalle.modalidad != null) DespachoModalidadChip(modalidad: d.detalle.modalidad!),
-                      ],
+                    Text(
+                      d.estado.etiqueta,
+                      style: theme.textTheme.bodySmall?.copyWith(color: despachoAzul(context), fontWeight: FontWeight.w700),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(Icons.check_circle_outline, size: 16, color: verde),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        '${d.verificadas} de ${d.unidades} unidades verificadas',
+                        style: theme.textTheme.bodySmall?.copyWith(color: verde),
+                      ),
                     ),
                   ],
                 ),
@@ -388,8 +378,8 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
                 _DatosDelVendedor(d: d.detalle),
                 // Embalaje, guía y etiquetas (diseño del cliente).
                 const SizedBox(height: 16),
-                Text('Embalaje', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
-                const SizedBox(height: 12),
+                Text('Embalaje', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 10),
                 _bultosYPeso(context, d),
                 _notaPeso(context, d),
                 const Divider(height: 24),
@@ -405,7 +395,8 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
         if (d.editaBultos) _estadoGuardado(context),
         if (d.editable)
           DespachoPie(
-            secundario: 'Guardar y salir',
+            secundario: 'Guardar',
+            iconoSecundario: Icons.arrow_back,
             onSecundario: _guardarYSalir,
             principal: 'Finalizar preparación',
             iconoPrincipal: Icons.check,
@@ -563,7 +554,7 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
                 Icon(Icons.history, size: 22, color: scheme.onSurfaceVariant),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text('Seguimiento', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                  child: Text('Seguimiento', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
                 ),
                 Icon(_verSeguimiento ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down),
               ],
@@ -618,47 +609,10 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
       hintText: 'Ingresar',
       isDense: true,
       fillColor: scheme.surfaceContainerLowest,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
       enabledBorder: borde(scheme.outlineVariant),
       disabledBorder: borde(scheme.outlineVariant),
       focusedBorder: borde(scheme.primary, 1.6),
-    );
-  }
-
-  /// Una tarjeta de dato: ícono y título (en una línea; se achica si no entra) sobre su campo.
-  Widget _tarjeta(BuildContext context, IconData icono, String titulo, Widget campo) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-      decoration: BoxDecoration(
-        border: Border.all(color: scheme.outlineVariant),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(icono, size: 20, color: scheme.onSurfaceVariant),
-              const SizedBox(width: 6),
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    titulo,
-                    maxLines: 1,
-                    style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          campo,
-        ],
-      ),
     );
   }
 
@@ -666,11 +620,10 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
   Widget _bultosYPeso(BuildContext context, DespachoEmbalaje d) => Row(
     children: [
       Expanded(
-        child: _tarjeta(
-          context,
-          Icons.inventory_2_outlined,
-          'Cantidad de bultos',
-          TextField(
+        child: DespachoCampo(
+          icono: Icons.inventory_2_outlined,
+          etiqueta: 'Cantidad de bultos',
+          child: TextField(
             key: const Key('bultos'),
             controller: _bultos,
             enabled: d.editaBultos,
@@ -683,11 +636,10 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
       ),
       const SizedBox(width: 12),
       Expanded(
-        child: _tarjeta(
-          context,
-          Icons.scale_outlined,
-          'Peso total (kg)',
-          TextField(
+        child: DespachoCampo(
+          icono: Icons.scale_outlined,
+          etiqueta: 'Peso total (kg)',
+          child: TextField(
             key: const Key('peso'),
             controller: _peso,
             focusNode: _pesoFoco,
@@ -743,12 +695,12 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
     );
   }
 
-  Widget _encabezado(BuildContext context, IconData icono, String titulo, [String? detalle]) {
+  Widget _encabezado(BuildContext context, IconData icono, String titulo, String detalle, [Color? colorDetalle]) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Row(
       children: [
-        Icon(icono, size: 22, color: scheme.onSurfaceVariant),
+        Icon(icono, size: 20, color: scheme.onSurfaceVariant),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
@@ -758,10 +710,14 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
-                child: Text(titulo, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                child: Text(titulo, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
               ),
-              if (detalle != null)
-                Text(detalle, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+              Text(
+                detalle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(color: colorDetalle ?? scheme.onSurfaceVariant),
+              ),
             ],
           ),
         ),
@@ -769,104 +725,62 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
     );
   }
 
-  /// "Sin guía" o "Con guía" y, debajo, lo de la guía (su hueco está siempre, así nada se mueve al elegir).
+  /// "Guía de remisión" con su interruptor (PDF del cliente). Con la guía pendiente se registra tocando "Registrar
+  /// guía"; ya registrada, se imprime o se comparte. La fila mide siempre lo mismo: nada se mueve al elegir.
   Widget _guiaRemision(BuildContext context, DespachoEmbalaje d) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final scheme = Theme.of(context).colorScheme;
     final guia = d.guia;
-    final conGuia = guia != null || _conGuia;
-    final elegible = d.editable && guia == null;
+    final pendiente = guia == null && _conGuia && d.editable;
+    final detalle = guia != null
+        ? '${guia.numero} registrada'
+        : !_conGuia
+        ? 'Sin guía'
+        : !d.editable
+        ? 'Pendiente de registro'
+        : _abriendoGuia
+        ? 'Abriendo…'
+        : 'Registrar guía';
 
-    Widget opcion(String texto, bool valor) {
-      final elegida = conGuia == valor;
-      return Semantics(
-        selected: elegida,
-        button: true,
-        child: Material(
-          color: elegida ? scheme.surfaceContainerHighest : Colors.transparent,
-          shape: const StadiumBorder(),
+    return Row(
+      children: [
+        Expanded(
           child: InkWell(
-            customBorder: const StadiumBorder(),
-            onTap: elegible && !elegida
-                ? () {
-                    _conGuia = valor;
-                    _alCambiar();
-                  }
-                : null,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
-              child: Text(
-                texto,
-                style: theme.textTheme.bodyLarge?.copyWith(
-                  fontWeight: elegida ? FontWeight.w600 : null,
-                  color: elegida ? scheme.onSurface : scheme.onSurfaceVariant,
-                ),
+            borderRadius: BorderRadius.circular(8),
+            onTap: pendiente && !_abriendoGuia ? _registrarGuia : null,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: _encabezado(
+                context,
+                Icons.description_outlined,
+                'Guía de remisión',
+                detalle,
+                pendiente ? scheme.primary : null,
               ),
             ),
           ),
         ),
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _encabezado(context, Icons.description_outlined, 'Guía de remisión'),
-        const SizedBox(height: 10),
-        Row(children: [opcion('Sin guía', false), const SizedBox(width: 8), opcion('Con guía', true)]),
-        const SizedBox(height: 8),
-        ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: guia != null
-              ? Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text('${guia.numero} registrada', style: theme.textTheme.bodyMedium),
-                    Builder(
-                      builder: (boton) => OutlinedButton.icon(
-                        onPressed: _cargandoGuiaPdf ? null : () => _guiaPdf(boton, guia, compartir: false),
-                        icon: const Icon(Icons.print_outlined, size: 18),
-                        label: const Text('Imprimir'),
-                      ),
-                    ),
-                    Builder(
-                      builder: (boton) => OutlinedButton.icon(
-                        onPressed: _cargandoGuiaPdf ? null : () => _guiaPdf(boton, guia, compartir: true),
-                        icon: const Icon(Icons.share_outlined, size: 18),
-                        label: const Text('Compartir'),
-                      ),
-                    ),
-                  ],
-                )
-              : _conGuia
-              // En una sola línea: si pasara a dos, correría lo de abajo.
-              ? Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        'Pendiente de registro',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                    ),
-                    if (d.editable) ...[
-                      const SizedBox(width: 8),
-                      FilledButton.tonalIcon(
-                        style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
-                        onPressed: _abriendoGuia ? null : _registrarGuia,
-                        icon: _abriendoGuia
-                            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.add, size: 18),
-                        label: const Text('Registrar guía'),
-                      ),
-                    ],
-                  ],
-                )
-              : null,
-        ),
+        if (guia != null)
+          for (final compartir in [false, true])
+            Builder(
+              builder: (boton) => IconButton(
+                tooltip: compartir ? 'Compartir guía' : 'Imprimir guía',
+                onPressed: _cargandoGuiaPdf ? null : () => _guiaPdf(boton, guia, compartir: compartir),
+                icon: Icon(compartir ? Icons.share_outlined : Icons.print_outlined),
+              ),
+            )
+        else
+          Semantics(
+            label: 'Con guía de remisión',
+            child: Switch(
+              value: _conGuia,
+              onChanged: d.editable
+                  ? (v) {
+                      _conGuia = v;
+                      _alCambiar();
+                    }
+                  : null,
+            ),
+          ),
       ],
     );
   }
@@ -881,19 +795,17 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
             context,
             Icons.sell_outlined,
             'Etiquetas de despacho',
-            n > 0
-                ? '$n etiqueta${n == 1 ? '' : 's'} disponible${n == 1 ? '' : 's'}'
-                : 'Escribe la cantidad de bultos',
+            n > 0 ? '$n etiqueta${n == 1 ? '' : 's'}' : 'Ingresa la cantidad de bultos',
           ),
         ),
         const SizedBox(width: 8),
         OutlinedButton.icon(
           style: OutlinedButton.styleFrom(
-            minimumSize: const Size(0, 48),
+            minimumSize: const Size(0, 44),
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            foregroundColor: scheme.onSurface,
+            foregroundColor: scheme.primary,
             side: BorderSide(color: scheme.outlineVariant),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           ),
           onPressed: n > 0 && _guardado != _Guardado.no ? () => _verEtiquetas(d) : null,
           icon: const Icon(Icons.print_outlined, size: 18),
@@ -904,73 +816,164 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
   }
 }
 
-/// Lo que registró el vendedor, según la modalidad (la tarjeta gris del diseño).
+/// Lo que registró el vendedor, según la modalidad, en la tarjeta del PDF del cliente: el receptor (RUC y teléfono
+/// lado a lado), adónde va y lo que se cobra o quién paga el flete.
 class _DatosDelVendedor extends StatelessWidget {
   final DespachoDetalle d;
   const _DatosDelVendedor({required this.d});
+
+  static String? _con(String? texto) => texto == null || texto.trim().isEmpty ? null : texto.trim();
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final cobro = d.cobrar && d.importe != null
-        ? 'Cobrar ${d.simbolo} ${NumberFormat('#,##0.00', 'en_US').format(d.importe)}'
-        : 'No cobrar';
+    final gris = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
+    final fuerte = theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700);
     final titulo = switch (d.modalidad) {
-      ModalidadDespacho.agencia => 'Envío por agencia',
+      ModalidadDespacho.agencia => 'Envío a agencia',
       ModalidadDespacho.delivery => 'Delivery',
       ModalidadDespacho.tienda => 'Retiro en tienda',
       null => 'Despacho',
     };
-    final domicilio = d.entregaAgencia == 'domicilio';
-    final campos = <(String, String?)>[
-      ('Cliente / Consignatario', d.receptor),
-      ('RUC / DNI', d.documento),
-      if (d.modalidad == ModalidadDespacho.agencia) ...[
-        ('Agencia de transporte', d.agencia),
-        ('Sucursal', d.sucursal),
-        ('Destino', d.destino),
-        ('Modalidad de recepción', domicilio ? 'Entrega a domicilio' : 'Recojo en agencia'),
-        ('Pago del flete', d.pagoFlete == 'origen' ? 'Pagado en origen' : 'Pago en destino'),
-        if (domicilio) ('Dirección de entrega', [d.direccion, d.distrito].whereType<String>().join(', ')),
-      ],
-      if (d.modalidad == ModalidadDespacho.delivery) ...[
-        ('Teléfono', d.telefono),
-        ('Dirección de entrega', d.direccion),
-        ('Ubicación', d.ubicacion),
-        ('Referencia', d.referencia),
-        ('Entrega', [d.fechaEntrega, d.horario].whereType<String>().join(' · ')),
-      ],
-      if (d.modalidad == ModalidadDespacho.tienda) ...[
-        ('Lugar de retiro', d.almacen),
-        ('Fecha de retiro', d.fechaEntrega),
-      ],
-      ('Cobro', cobro),
-    ].where((c) => c.$2 != null && c.$2!.trim().isNotEmpty).toList();
+    final agencia = d.modalidad == ModalidadDespacho.agencia;
+    final domicilio = agencia && d.entregaAgencia == 'domicilio';
 
-    Widget campo((String, String?) c) => Column(
+    // Un dato con su nombre encima.
+    Widget dato(String nombre, String? valor) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(c.$1, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
-        Text(c.$2!, style: theme.textTheme.bodyMedium),
+        Text(nombre, style: gris),
+        const SizedBox(height: 2),
+        Text(_con(valor) ?? '—', style: fuerte),
       ],
     );
+    Widget dosColumnas(Widget a, Widget b) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: a),
+        const SizedBox(width: 12),
+        Expanded(child: b),
+      ],
+    );
+    // El nombre a la izquierda y el dato a la derecha, en una fila.
+    Widget fila(String nombre, String valor, {IconData? icono, Color? color, TextStyle? estilo}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          if (icono != null) ...[Icon(icono, size: 16, color: scheme.onSurfaceVariant), const SizedBox(width: 8)],
+          Text(nombre, style: gris),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(valor, textAlign: TextAlign.end, style: (estilo ?? fuerte)?.copyWith(color: color)),
+          ),
+        ],
+      ),
+    );
+    Widget direccion() {
+      final entrega = [d.fechaEntrega, d.horario].map(_con).whereType<String>().join(' · ');
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.adjust, size: 16, color: scheme.onSurfaceVariant),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Dirección de entrega', style: gris),
+                const SizedBox(height: 2),
+                Text(_con(d.direccion) ?? '—', style: fuerte),
+                if (_con(d.ubicacion) case final u?) Text(u, style: theme.textTheme.bodySmall),
+                if (_con(d.referencia) case final r?) Text('Ref. $r', style: gris),
+                if (!agencia && entrega.isNotEmpty) Text('Entrega: $entrega', style: gris),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    final importe = d.cobrar && d.importe != null
+        ? '${d.simbolo} ${NumberFormat('#,##0.00', 'en_US').format(d.importe)}'
+        : null;
+    Widget cobro() => fila(
+      'Importe por cobrar',
+      importe ?? 'No cobrar',
+      icono: Icons.account_balance_wallet_outlined,
+      color: importe == null ? null : despachoAzul(context),
+      estilo: importe == null ? fuerte : theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+    );
+
+    // Cada bloque va separado del siguiente con una línea.
+    final bloques = <Widget>[
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          dato('Cliente / Consignatario', d.receptor),
+          const SizedBox(height: 8),
+          dosColumnas(dato('RUC / DNI', d.documento), dato('Teléfono', d.telefono)),
+        ],
+      ),
+      if (agencia) ...[
+        dosColumnas(dato('Agencia de transporte', d.agencia), dato('Sucursal de destino', d.sucursal)),
+        if (domicilio) ...[
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              fila('Tipo de entrega', 'Entrega a domicilio', icono: Icons.home_outlined, color: despachoAzul(context)),
+              const SizedBox(height: 8),
+              direccion(),
+            ],
+          ),
+          fila(
+            'Pago del flete',
+            d.pagoFlete == 'origen' ? 'Pagado en origen' : 'Pago en destino',
+            icono: Icons.account_balance_wallet_outlined,
+          ),
+        ] else
+          Column(
+            children: [
+              fila('Tipo de entrega', 'Recojo en agencia', icono: Icons.storefront_outlined),
+              fila(
+                'Pago del flete',
+                d.pagoFlete == 'origen' ? 'Pagado en origen' : 'Pago en destino',
+                icono: Icons.account_balance_wallet_outlined,
+              ),
+            ],
+          ),
+      ],
+      if (d.modalidad == ModalidadDespacho.delivery) ...[direccion(), cobro()],
+      if (d.modalidad == ModalidadDespacho.tienda) ...[
+        fila('Punto de retiro', _con(d.almacen) ?? '—'),
+        cobro(),
+      ],
+      if (_con(d.indicaciones) case final i?)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Indicaciones de despacho', style: gris),
+            const SizedBox(height: 2),
+            Text(i, style: theme.textTheme.bodyMedium),
+          ],
+        ),
+    ];
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+        color: scheme.surfaceContainerLowest,
         border: Border.all(color: scheme.outlineVariant),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
               if (d.modalidad != null) ...[
-                Icon(d.modalidad!.icono, size: 18, color: despachoTextoDe(context, const Color(0xFF0284C7))),
+                Icon(d.modalidad!.icono, size: 18, color: despachoAzul(context)),
                 const SizedBox(width: 8),
               ],
               Expanded(
@@ -978,23 +981,7 @@ class _DatosDelVendedor extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          LayoutBuilder(
-            builder: (context, box) {
-              // Dos columnas si hay ancho (tablet); en el celular, un dato debajo de otro.
-              final dos = box.maxWidth >= 420;
-              final ancho = dos ? (box.maxWidth - 16) / 2 : box.maxWidth;
-              return Wrap(
-                spacing: 16,
-                runSpacing: 8,
-                children: [for (final c in campos) SizedBox(width: ancho, child: campo(c))],
-              );
-            },
-          ),
-          if (d.indicaciones != null) ...[
-            Divider(height: 20, color: scheme.outlineVariant),
-            campo(('Indicaciones de despacho', d.indicaciones)),
-          ],
+          for (final bloque in bloques) ...[const Divider(height: 22), bloque],
         ],
       ),
     );

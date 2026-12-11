@@ -14,6 +14,7 @@ import '../../utils/success_snack.dart';
 import 'despacho_almacen_comun.dart';
 import 'despacho_embalaje_view.dart';
 import 'despacho_incidencia_sheet.dart';
+import 'despacho_tema.dart';
 import 'despacho_verificacion_view.dart';
 
 /// El "ojito" de la Gestión de despachos desde "Por preparar" en adelante: abre a pantalla completa el pedido con
@@ -264,7 +265,7 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
       );
     }
 
-    return PopScope(
+    final pantalla = PopScope(
       // La flecha del sistema vuelve al embalaje si se estaba viendo el paso 1; la verificación tiene la suya.
       canPop: !_verPaso1 && producto == null,
       onPopInvokedWithResult: (didPop, _) {
@@ -332,6 +333,8 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
         ),
       ),
     );
+    // El estilo blanco y azul del PDF del cliente, para la preparación y todo lo que se abre desde ella.
+    return DespachoTema(child: pantalla);
   }
 }
 
@@ -438,16 +441,19 @@ class _Lista extends StatelessWidget {
           data.cliente == null ? '—' : nombrePropio(data.cliente!),
           style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
         ),
-        if (modalidad != null) ...[
-          const SizedBox(height: 8),
-          Row(
-            children: [
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            if (modalidad != null) ...[
               Icon(modalidad.icono, size: 18, color: gris),
               const SizedBox(width: 8),
               Text(modalidad.lista, style: theme.textTheme.bodyMedium),
             ],
-          ),
-        ],
+            const Spacer(),
+            // Las indicaciones de despacho, en una ventana (pedido del cliente, 10/12).
+            DespachoIndicaciones(texto: data.indicaciones),
+          ],
+        ),
       ],
     );
   }
@@ -489,7 +495,7 @@ class _Lista extends StatelessWidget {
           ],
         ),
         if (inicio != null) ...[
-          const SizedBox(height: 12),
+          const Divider(height: 20),
           Row(
             children: [
               Icon(Icons.how_to_reg_outlined, size: 18, color: gris),
@@ -537,7 +543,7 @@ class _Lista extends StatelessWidget {
     }
     if (data.preparando) {
       return DespachoPie(
-        secundario: 'Guardar y salir',
+        secundario: 'Guardar',
         iconoSecundario: Icons.arrow_back,
         onSecundario: onCerrar,
         principal: data.puedePreparar ? 'Finalizar preparación' : null,
@@ -580,27 +586,41 @@ class _Lista extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
             children: [
               _cliente(context),
-              Divider(height: 32, color: scheme.outlineVariant),
-              Row(
-                children: [
-                  Expanded(
-                    child: DespachoDato(etiqueta: 'Códigos', valor: '${data.productos.length}', grande: true),
-                  ),
-                  Expanded(
-                    child: DespachoDato(etiqueta: 'Unidades', valor: '$unidades', grande: true),
-                  ),
-                  Expanded(
-                    child: DespachoDato(
-                      etiqueta: 'Verificadas',
-                      valor: '$verificadas/$unidades',
-                      color: color,
-                      grande: true,
-                    ),
-                  ),
-                ],
-              ),
               const SizedBox(height: 12),
-              _avance(context, color),
+              // Las cifras, la barra y quién prepara, juntos en un recuadro (PDF del cliente).
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerLow,
+                  border: Border.all(color: scheme.outlineVariant),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: DespachoDato(etiqueta: 'Códigos', valor: '${data.productos.length}', grande: true),
+                        ),
+                        Expanded(
+                          child: DespachoDato(etiqueta: 'Unidades', valor: '$unidades', grande: true),
+                        ),
+                        Expanded(
+                          child: DespachoDato(
+                            etiqueta: 'Verificadas',
+                            valor: '$verificadas/$unidades',
+                            color: color,
+                            grande: true,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    _avance(context, color),
+                  ],
+                ),
+              ),
               if (data.preparando && data.incidenciasAbiertas > 0) ...[
                 const SizedBox(height: 12),
                 DespachoAvisoDetenido(abiertas: data.incidenciasAbiertas),
@@ -619,8 +639,26 @@ class _Lista extends StatelessWidget {
                   ),
                 )
               else
-                for (final p in productos)
-                  _FilaProducto(producto: p, porPreparar: porPreparar, onTap: porPreparar ? null : () => onAbrir(p)),
+                // Los productos en un recuadro, separados con líneas.
+                Material(
+                  color: scheme.surfaceContainerLowest,
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(color: scheme.outlineVariant),
+                  ),
+                  child: Column(
+                    children: [
+                      for (final p in productos)
+                        _FilaProducto(
+                          producto: p,
+                          porPreparar: porPreparar,
+                          onTap: porPreparar ? null : () => onAbrir(p),
+                          ultima: identical(p, productos.last),
+                        ),
+                    ],
+                  ),
+                ),
             ],
           ),
         ),
@@ -644,8 +682,9 @@ class _FilaProducto extends StatelessWidget {
   final DespachoProductoPreparacion producto;
   final bool porPreparar;
   final VoidCallback? onTap;
+  final bool ultima;
 
-  const _FilaProducto({required this.producto, required this.porPreparar, required this.onTap});
+  const _FilaProducto({required this.producto, required this.porPreparar, required this.onTap, required this.ultima});
 
   @override
   Widget build(BuildContext context) {
@@ -655,9 +694,9 @@ class _FilaProducto extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
+          border: ultima ? null : Border(bottom: BorderSide(color: scheme.outlineVariant)),
         ),
         child: Row(
           children: [

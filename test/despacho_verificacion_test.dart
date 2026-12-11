@@ -21,8 +21,8 @@ Future<List<_Guardado>> _pantalla(WidgetTester tester) async {
             codigo: 'J-ST450',
             nombre: 'TWEETER',
             descripcion: null,
-            categoria: null,
-            marca: null,
+            categoria: 'Tweeter',
+            marca: '7POWER',
             img: null,
             codBarra: '123456',
             cantidad: 2,
@@ -47,7 +47,8 @@ Future<List<_Guardado>> _pantalla(WidgetTester tester) async {
 void main() {
   testWidgets('se ve el resumen, los dos campos y una fila pendiente por unidad', (tester) async {
     await _pantalla(tester);
-    expect(find.text('J-ST450 · TWEETER'), findsOneWidget);
+    // El código, la categoría y la marca, sin la descripción.
+    expect(find.text('J-ST450 · Tweeter · 7POWER'), findsOneWidget);
     expect(find.text('Escanear o ingresar código'), findsOneWidget);
     expect(find.text('Escanear o ingresar serie'), findsOneWidget);
     expect(find.text('0 de 2 registrados'), findsOneWidget);
@@ -87,5 +88,12 @@ void main() {
     expect(guardados.single.codigoOk, isTrue);
     expect(guardados.single.series, ['SN-1']);
     expect(guardados.single.confirmar, isTrue);
+  });
+
+  testWidgets('también vale el código del sistema, sin importar mayúsculas', (tester) async {
+    await _pantalla(tester);
+    await tester.enterText(find.byKey(const Key('codigo-barras')), 'j-st450');
+    await tester.pump();
+    expect(find.text('Coincide'), findsOneWidget);
   });
 }

@@ -15,6 +15,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/clients_provider.dart';
 import '../../utils/success_snack.dart';
 import 'despacho_agencias_view.dart';
+import 'despacho_tema.dart';
 import 'despacho_ubigeo_picker.dart';
 
 /// Información de despacho (pedido del cliente, "hoja 2"; `modal-informacion-despacho.tsx` de la web): el ejecutivo
@@ -48,6 +49,8 @@ Future<bool> showDespachoInfo(
     title: 'Información de despacho',
     subtitle: documento,
     icon: Icons.local_shipping_outlined,
+    tone: AppModalTone.claro,
+    theme: despachoTema,
     primaryLabel: enIncidencia ? 'Guardar cambios' : 'Confirmar despacho',
     // Se habilita al cargar y solo si el pedido todavía se puede cambiar.
     primaryEnabled: estado.puedeConfirmar,
@@ -361,7 +364,7 @@ class _Borrador extends ChangeNotifier {
       b.sucursalId = p.agenciaSucursalId;
       b.entregaAgencia = p.entregaAgencia ?? entregaRecojo;
       b.pagoFlete = p.pagoFlete ?? fleteDestino;
-      b.almacenId = p.warehouseId ?? info.venta.warehouseId;
+      b.almacenId = info.venta.warehouseId ?? p.warehouseId;
       b.indicaciones.text = p.indicaciones ?? '';
     } else {
       // El delivery es para Lima (y Callao); si el cliente es de provincia, por defecto va por agencia.
@@ -387,6 +390,8 @@ class _Borrador extends ChangeNotifier {
     // Solo lo que existe en los catálogos (un medio que ya no está asignado no queda elegido sin opción).
     if (!info.mediosCobro.any((m) => m.id == b.medioId)) b.medioId = null;
     if (!info.almacenes.any((a) => a.id == b.almacenId)) b.almacenId = null;
+    // El retiro es en el almacén de la venta: el PDF del cliente no pide elegirlo.
+    b.almacenId ??= info.almacenes.firstOrNull?.id;
     if (b.agencia == null) b.agenciaId = null;
     if (b.agencia?.sucursales.any((s) => s.id == b.sucursalId) != true) b.sucursalId = null;
     return b;
@@ -405,11 +410,12 @@ class _Borrador extends ChangeNotifier {
     final esAgencia = m == ModalidadDespacho.agencia;
     final dir = conDireccion;
     final monto = _importe;
+    final cobra = cobrar && !esAgencia;
     return ConfirmacionDespacho(
       modalidad: m,
-      cobrar: cobrar,
-      importeCobrar: cobrar && monto != null ? _redondear(monto) : null,
-      paymentMethodId: cobrar ? medioId : null,
+      cobrar: cobra,
+      importeCobrar: cobra && monto != null ? _redondear(monto) : null,
+      paymentMethodId: cobra ? medioId : null,
       receptorDocumento: texto(documento),
       receptorNombre: nombre.text.trim(),
       receptorTelefono: telefono.text.trim(),
@@ -418,7 +424,7 @@ class _Borrador extends ChangeNotifier {
       districtId: dir ? district.value : null,
       direccion: dir ? texto(direccion) : null,
       referencia: dir ? texto(referencia) : null,
-      fechaEntrega: esAgencia ? null : fecha,
+      fechaEntrega: m == ModalidadDespacho.delivery ? fecha : null,
       horarioEntrega: m == ModalidadDespacho.delivery && desde != null && hasta != null
           ? '${_horaApi(desde!)} - ${_horaApi(hasta!)}'
           : null,
@@ -447,6 +453,9 @@ class _Borrador extends ChangeNotifier {
 // ---------------------------------------------------------------------------------------------
 
 const _gap = SizedBox(height: 16);
+
+/// Entre un campo y el siguiente.
+const _entre = SizedBox(height: 8);
 
 class _DespachoInfoBody extends StatefulWidget {
   final _DespachoInfoState estado;
@@ -581,31 +590,9 @@ class _DespachoInfoBodyState extends State<_DespachoInfoBody> {
       initialDate: actual == null || actual.isBefore(primera) || actual.isAfter(ultima) ? hoy : actual,
       firstDate: primera,
       lastDate: ultima,
-      helpText: b.modalidad == ModalidadDespacho.tienda ? 'Fecha de retiro' : 'Fecha de entrega',
+      helpText: 'Fecha de entrega',
     );
     if (picked != null) b.cambiar(() => b.fecha = picked);
-  }
-
-  /// El horario es un rango ("Desde" y "Hasta"), como el de la web.
-  Future<void> _elegirHorario(_Borrador b) async {
-    final desde = await showTimePicker(
-      context: context,
-      initialTime: b.desde ?? const TimeOfDay(hour: 9, minute: 0),
-      helpText: 'Entregar desde',
-    );
-    if (desde == null || !mounted) return;
-    final hasta = await showTimePicker(
-      context: context,
-      initialTime: b.hasta ?? TimeOfDay(hour: (desde.hour + 3).clamp(0, 23), minute: desde.minute),
-      helpText: 'Entregar hasta',
-    );
-    if (hasta == null || !mounted) return;
-    // Como el RangePicker de la web: si "Hasta" queda antes que "Desde", se ordenan (iguales se aceptan).
-    final alReves = _minutos(hasta) < _minutos(desde);
-    b.cambiar(() {
-      b.desde = alReves ? hasta : desde;
-      b.hasta = alReves ? desde : hasta;
-    });
   }
 
   @override
@@ -642,29 +629,22 @@ class _DespachoInfoBodyState extends State<_DespachoInfoBody> {
     const requerido = _requerido;
     final receptores = info.habitual.receptores;
     final pequeno = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
-    final almacen = info.almacenes.where((a) => a.id == b.almacenId).firstOrNull;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // La nota de venta y su estado, como bajo el título de la web.
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                info.venta.documento,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-              ),
+        if (info.enIncidencia || !editable)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              info.enIncidencia
+                  ? 'El pedido sigue en Incidencias hasta resolverla.'
+                  : 'El pedido ya está en preparación: solo lectura.',
+              style: pequeno,
             ),
-            const SizedBox(width: 12),
-            _EstadoChip(estado: info.estado),
-          ],
-        ),
+          ),
         // Almacén lo devolvió para corrección (pedido del cliente): qué hay que corregir antes de volver a confirmar.
         if (info.devolucion case final d?) ...[
-          const SizedBox(height: 12),
           _Aviso(
             color: const Color(0xFFD97706),
             icono: Icons.assignment_return_outlined,
@@ -672,122 +652,157 @@ class _DespachoInfoBodyState extends State<_DespachoInfoBody> {
             texto: d.comentario,
             pie: [d.por, if (d.fecha != null) _fechaHora(d.fecha!)].whereType<String>().join(' · '),
           ),
+          _gap,
         ],
 
-        const _Titulo('Modalidad de entrega'),
+        const _Titulo('Modalidad de entrega', primero: true),
+        // Tres tarjetas sueltas, sin marco que las junte (ejemplo del PDF del cliente).
         _Opciones<ModalidadDespacho>(
           valor: b.modalidad,
           onChanged: editable ? b.cambiarModalidad : null,
-          opciones: [for (final m in ModalidadDespacho.values) _Opcion(m, m.titulo, m.icono)],
-        ),
-        _gap,
-        const _Etiqueta('Condición de cobro'),
-        SegmentedButton<bool>(
-          showSelectedIcon: false,
-          selected: {b.cobrar},
-          onSelectionChanged: editable ? (s) => b.cambiar(() => b.cobrar = s.first) : null,
-          segments: const [
-            ButtonSegment(value: true, icon: Icon(Icons.payments_outlined), label: Text('Cobrar')),
-            ButtonSegment(value: false, icon: Icon(Icons.money_off_outlined), label: Text('No cobrar')),
+          enUnaLinea: true,
+          opciones: [
+            for (final m in ModalidadDespacho.values)
+              _Opcion(m, switch (m) {
+                ModalidadDespacho.delivery => 'Delivery',
+                ModalidadDespacho.agencia => 'Envío a agencia',
+                ModalidadDespacho.tienda => 'Retiro en tienda',
+              }, m.icono),
           ],
         ),
-        _gap,
-        // Importe y medio quedan a la vista aunque no se cobre (deshabilitados): así el formulario no salta.
-        TextFormField(
-          controller: b.importe,
-          focusNode: b.importeFoco,
-          enabled: editable && b.cobrar,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: [_importeFormatter],
-          decoration: InputDecoration(
-            labelText: 'Importe por cobrar',
-            prefixIcon: const Icon(Icons.request_quote_outlined),
-            prefixText: '$simbolo ',
+
+        // El envío por agencia no se cobra (video del cliente del 10/12).
+        if (b.modalidad != ModalidadDespacho.agencia) ...[
+          const SizedBox(height: 12),
+          _InterruptorCobro(
+            titulo: b.modalidad == ModalidadDespacho.tienda ? 'Cobrar al retirar' : 'Cobrar al entregar',
+            cobrar: b.cobrar,
+            onChanged: editable ? (v) => b.cambiar(() => b.cobrar = v) : null,
           ),
-          validator: (v) =>
-              b.cobrar && double.tryParse((v ?? '').replaceAll(',', '').trim()) == null ? 'Requerido' : null,
-        ),
-        _gap,
-        AppDropdownField<int>(
-          key: ValueKey('medio-${b.medioId}-${b.cobrar}'),
-          label: 'Medio de cobro',
-          value: b.cobrar ? b.medioId : null,
-          items: [
-            for (final m in info.mediosCobro)
-              DropdownMenuItem(
-                value: m.id,
-                child: Text(m.nombre, overflow: TextOverflow.ellipsis),
+          if (b.cobrar) ...[
+            const SizedBox(height: 8),
+            DespachoCampo(
+              etiqueta: 'Importe por cobrar',
+              child: TextFormField(
+                key: const Key('importe'),
+                controller: b.importe,
+                focusNode: b.importeFoco,
+                enabled: editable,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [_importeFormatter],
+                decoration: InputDecoration(prefixText: '$simbolo '),
+                validator: (v) => double.tryParse((v ?? '').replaceAll(',', '').trim()) == null ? 'Requerido' : null,
+              ),
+            ),
+            _entre,
+            DespachoCampo(
+              etiqueta: 'Medio de cobro',
+              child: _Lista<int>(
+                key: ValueKey('medio-${b.medioId}'),
+                hint: 'Seleccionar medio',
+                value: b.medioId,
+                items: [for (final m in info.mediosCobro) (id: m.id, nombre: m.nombre)],
+                onChanged: editable ? (v) => b.cambiar(() => b.medioId = v) : null,
+                validator: (v) => v == null ? 'Requerido' : null,
+              ),
+            ),
+            if (info.mediosCobro.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(left: 6, top: 4),
+                child: Text('No hay medios de cobro activos (se activan en Métodos de pago)', style: pequeno),
               ),
           ],
-          onChanged: editable && b.cobrar && info.mediosCobro.isNotEmpty ? (v) => b.cambiar(() => b.medioId = v) : null,
-          validator: (v) => b.cobrar && v == null ? 'Requerido' : null,
-        ),
-        if (info.mediosCobro.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(left: 6, top: 4),
-            child: Text('No hay medios de cobro activos (se activan en Métodos de pago)', style: pequeno),
-          ),
+        ],
 
-        const _Titulo('Datos del receptor'),
         // El pedido puede ir a nombre de otra persona (pedido del cliente): al cambiar el DNI o RUC se busca y cambia
-        // el nombre. Queda en la lista de receptores del cliente al confirmar; no cambia los datos del cliente.
-        ListenableBuilder(
-          listenable: Listenable.merge([_buscando, _aviso]),
-          builder: (context, _) => TextFormField(
-            controller: b.documento,
-            enabled: editable,
-            keyboardType: TextInputType.text,
-            textInputAction: TextInputAction.search,
-            inputFormatters: [_documentoFormatter, LengthLimitingTextInputFormatter(20)],
-            onChanged: _alEscribirDocumento,
-            onFieldSubmitted: (_) => _buscarDocumento(avisar: true),
-            decoration: InputDecoration(
-              labelText: 'RUC / DNI',
-              prefixIcon: const Icon(Icons.badge_outlined),
-              // La línea queda reservada aunque no haya aviso: al aparecer uno, nada se mueve.
-              helperText: _aviso.value ?? '',
-              helperMaxLines: 1,
-              suffixIcon: !editable
-                  ? null
-                  : _buscando.value
-                  ? const Padding(
-                      padding: EdgeInsets.all(14),
-                      child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
-                    )
-                  : IconButton(
-                      tooltip: 'Buscar en RENIEC / SUNAT',
-                      icon: const Icon(Icons.search),
-                      onPressed: () => _buscarDocumento(avisar: true),
-                    ),
+        // el nombre. Vale solo para este pedido; no cambia los datos del cliente.
+        _Titulo(
+          'Datos del receptor',
+          trailing: editable && receptores.isNotEmpty
+              ? IconButton(
+                  tooltip: 'Elegir de los receptores del cliente',
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.people_outline, size: 20, color: scheme.primary),
+                  onPressed: () => _elegirReceptor(receptores),
+                )
+              : null,
+        ),
+        DespachoCampo(
+          etiqueta: 'RUC / DNI',
+          // El resultado de la búsqueda va junto al nombre del campo: al aparecer, nada se mueve.
+          nota: ValueListenableBuilder<String?>(
+            valueListenable: _aviso,
+            builder: (context, aviso, _) => Text(
+              aviso ?? '',
+              maxLines: 1,
+              textAlign: TextAlign.end,
+              overflow: TextOverflow.ellipsis,
+              style: pequeno,
             ),
           ),
-        ),
-        _gap,
-        TextFormField(
-          controller: b.nombre,
-          enabled: editable,
-          inputFormatters: [LengthLimitingTextInputFormatter(255)],
-          decoration: InputDecoration(
-            labelText: 'Razón social / Nombre completo',
-            prefixIcon: const Icon(Icons.person_outline),
-            suffixIcon: editable && receptores.isNotEmpty
-                ? IconButton(
-                    tooltip: 'Elegir de los receptores del cliente',
-                    icon: const Icon(Icons.people_outline),
-                    onPressed: () => _elegirReceptor(receptores),
-                  )
-                : null,
+          child: Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  key: const Key('documento'),
+                  controller: b.documento,
+                  enabled: editable,
+                  keyboardType: TextInputType.text,
+                  textInputAction: TextInputAction.search,
+                  inputFormatters: [_documentoFormatter, LengthLimitingTextInputFormatter(20)],
+                  onChanged: _alEscribirDocumento,
+                  onFieldSubmitted: (_) => _buscarDocumento(avisar: true),
+                ),
+              ),
+              if (editable) ...[
+                const SizedBox(width: 8),
+                ValueListenableBuilder<bool>(
+                  valueListenable: _buscando,
+                  builder: (context, buscando, _) => Tooltip(
+                    message: 'Buscar en RENIEC / SUNAT',
+                    child: SizedBox(
+                      width: 50,
+                      height: 44,
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          minimumSize: Size.zero,
+                          shape: const StadiumBorder(),
+                        ),
+                        onPressed: buscando ? null : () => _buscarDocumento(avisar: true),
+                        child: buscando
+                            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.search, size: 20),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
-          validator: requerido,
         ),
-        _gap,
-        TextFormField(
-          controller: b.telefono,
-          enabled: editable,
-          keyboardType: TextInputType.phone,
-          inputFormatters: [LengthLimitingTextInputFormatter(30)],
-          decoration: const InputDecoration(labelText: 'Teléfono', prefixIcon: Icon(Icons.phone_outlined)),
-          validator: requerido,
+        _entre,
+        DespachoCampo(
+          etiqueta: 'Razón social / Nombre completo',
+          child: TextFormField(
+            key: const Key('nombre'),
+            controller: b.nombre,
+            enabled: editable,
+            inputFormatters: [LengthLimitingTextInputFormatter(255)],
+            validator: requerido,
+          ),
+        ),
+        _entre,
+        DespachoCampo(
+          etiqueta: 'Teléfono',
+          child: TextFormField(
+            key: const Key('telefono'),
+            controller: b.telefono,
+            enabled: editable,
+            keyboardType: TextInputType.phone,
+            inputFormatters: [LengthLimitingTextInputFormatter(30)],
+            validator: requerido,
+          ),
         ),
 
         if (b.modalidad == ModalidadDespacho.agencia) ...[
@@ -795,205 +810,238 @@ class _DespachoInfoBodyState extends State<_DespachoInfoBody> {
             'Datos de envío a agencia',
             trailing: editable
                 ? TextButton.icon(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      minimumSize: const Size(0, 28),
+                    ),
                     onPressed: _gestionarAgencias,
-                    icon: const Icon(Icons.settings_outlined, size: 18),
+                    icon: const Icon(Icons.settings_outlined, size: 16),
                     label: const Text('Gestionar'),
                   )
                 : null,
           ),
-          AppDropdownField<int>(
-            key: ValueKey('agencia-${b.agenciaId}-${b.agencias.length}-${identityHashCode(b.agencias)}'),
-            label: 'Agencia de transporte',
-            value: b.agenciaId,
-            items: [
-              for (final a in b.agenciasOfrecidas)
-                DropdownMenuItem(
-                  value: a.id,
-                  child: Text(a.nombre, overflow: TextOverflow.ellipsis),
-                ),
-            ],
-            onChanged: editable && b.agenciasOfrecidas.isNotEmpty
-                ? (v) => b.cambiar(() {
-                    if (v != b.agenciaId) b.sucursalId = null;
-                    b.agenciaId = v;
-                  })
-                : null,
-            validator: (v) => v == null ? 'Requerido' : null,
+          DespachoCampo(
+            etiqueta: 'Agencia de transporte',
+            child: _Lista<int>(
+              key: ValueKey('agencia-${b.agenciaId}-${b.agencias.length}-${identityHashCode(b.agencias)}'),
+              hint: 'Seleccionar agencia',
+              value: b.agenciaId,
+              items: [for (final a in b.agenciasOfrecidas) (id: a.id, nombre: a.nombre)],
+              onChanged: editable
+                  ? (v) => b.cambiar(() {
+                      if (v != b.agenciaId) b.sucursalId = null;
+                      b.agenciaId = v;
+                    })
+                  : null,
+              validator: (v) => v == null ? 'Requerido' : null,
+            ),
           ),
           if (b.agenciasOfrecidas.isEmpty)
             Padding(
               padding: const EdgeInsets.only(left: 6, top: 4),
               child: Text('Todavía no hay agencias: agrégalas en Gestionar', style: pequeno),
             ),
-          _gap,
-          AppDropdownField<int>(
-            key: ValueKey('sucursal-${b.agenciaId}-${b.sucursalId}-${identityHashCode(b.agencias)}'),
-            label: 'Sucursal de destino',
-            value: b.sucursal?.id,
-            items: [
-              for (final s in b.sucursalesOfrecidas)
-                DropdownMenuItem(
-                  value: s.id,
-                  child: Text(s.nombre, overflow: TextOverflow.ellipsis),
-                ),
-            ],
-            onChanged: editable && b.sucursalesOfrecidas.isNotEmpty ? (v) => b.cambiar(() => b.sucursalId = v) : null,
-            validator: (v) => v == null ? 'Requerido' : null,
-          ),
-          // Una línea siempre reservada para la dirección de la sede: al elegirla, nada se mueve.
-          Padding(
-            padding: const EdgeInsets.only(left: 6, top: 4),
-            child: Text(
-              b.sucursal?.direccionCompleta ?? '',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: pequeno,
+          _entre,
+          DespachoCampo(
+            etiqueta: 'Sucursal de destino',
+            child: _Lista<int>(
+              key: ValueKey('sucursal-${b.agenciaId}-${b.sucursalId}-${identityHashCode(b.agencias)}'),
+              hint: 'Seleccionar sucursal',
+              value: b.sucursal?.id,
+              items: [for (final s in b.sucursalesOfrecidas) (id: s.id, nombre: s.nombre)],
+              onChanged: editable ? (v) => b.cambiar(() => b.sucursalId = v) : null,
+              validator: (v) => v == null ? 'Requerido' : null,
             ),
           ),
-          const SizedBox(height: 12),
+          _gap,
           const _Etiqueta('Tipo de entrega en destino'),
           _Opciones<String>(
             valor: b.entregaAgencia,
             onChanged: editable ? (v) => b.cambiar(() => b.entregaAgencia = v) : null,
             opciones: const [
-              _Opcion(
-                entregaRecojo,
-                'Recojo en agencia',
-                Icons.storefront_outlined,
-                sub: 'El cliente retira en la sucursal',
-              ),
-              _Opcion(
-                entregaDomicilio,
-                'Entrega a domicilio',
-                Icons.home_outlined,
-                sub: 'La agencia lo lleva a la dirección',
-              ),
+              _Opcion(entregaRecojo, 'Recojo en agencia', Icons.storefront_outlined),
+              _Opcion(entregaDomicilio, 'Entrega a domicilio', Icons.home_outlined),
             ],
           ),
           _gap,
           const _Etiqueta('Pago del flete'),
           FormField<String>(
             validator: (_) => b.pagoFlete == null ? 'Requerido' : null,
-            builder: (field) => _Opciones<String>(
-              valor: b.pagoFlete,
-              errorText: field.errorText,
-              onChanged: editable
-                  ? (v) {
-                      b.cambiar(() => b.pagoFlete = v);
-                      if (field.hasError) field.validate();
-                    }
-                  : null,
-              opciones: const [
-                _Opcion(fleteOrigen, 'Pagado en origen', Icons.upload_outlined),
-                _Opcion(fleteDestino, 'Pago en destino', Icons.place_outlined),
+            builder: (field) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (valor, titulo) in const [
+                  (fleteOrigen, 'Pagado en origen'),
+                  (fleteDestino, 'Pago en destino'),
+                ])
+                  _FilaRadio(
+                    titulo: titulo,
+                    elegida: b.pagoFlete == valor,
+                    onTap: editable
+                        ? () {
+                            b.cambiar(() => b.pagoFlete = valor);
+                            if (field.hasError) field.validate();
+                          }
+                        : null,
+                  ),
+                if (field.errorText != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 12),
+                    child: Text(field.errorText!, style: theme.textTheme.bodySmall?.copyWith(color: scheme.error)),
+                  ),
               ],
             ),
           ),
         ],
 
         if (b.conDireccion) ...[
-          _Titulo(b.modalidad == ModalidadDespacho.delivery ? 'Datos de entrega' : 'Dirección de entrega'),
-          DespachoUbigeoPicker(
-            department: b.department,
-            province: b.province,
-            district: b.district,
-            required: true,
-            enabled: editable,
-          ),
-          _gap,
-          TextFormField(
-            controller: b.direccion,
-            enabled: editable,
-            inputFormatters: [LengthLimitingTextInputFormatter(255)],
-            decoration: const InputDecoration(
-              labelText: 'Dirección de entrega',
-              prefixIcon: Icon(Icons.location_on_outlined),
+          const _Titulo('Dirección de entrega', icono: Icons.adjust),
+          // El delivery es en Lima y Callao: se elige solo el distrito. Por agencia puede ser cualquier lugar.
+          if (b.modalidad == ModalidadDespacho.delivery)
+            DespachoDistritoPicker(
+              department: b.department,
+              province: b.province,
+              district: b.district,
+              departamentos: _departamentosDelivery,
+              enabled: editable,
+            )
+          else
+            DespachoUbigeoPicker(
+              department: b.department,
+              province: b.province,
+              district: b.district,
+              required: true,
+              enabled: editable,
+              etiquetasArriba: true,
             ),
-            validator: requerido,
+          _entre,
+          DespachoCampo(
+            etiqueta: b.modalidad == ModalidadDespacho.delivery ? 'Dirección' : 'Dirección de entrega',
+            child: TextFormField(
+              key: const Key('direccion'),
+              controller: b.direccion,
+              enabled: editable,
+              inputFormatters: [LengthLimitingTextInputFormatter(255)],
+              decoration: const InputDecoration(hintText: 'Av., calle, jirón y número'),
+              validator: requerido,
+            ),
           ),
-          _gap,
-          TextFormField(
-            controller: b.referencia,
-            enabled: editable,
-            inputFormatters: [LengthLimitingTextInputFormatter(255)],
-            decoration: const InputDecoration(labelText: 'Referencia', prefixIcon: Icon(Icons.map_outlined)),
+          _entre,
+          DespachoCampo(
+            etiqueta: 'Referencia',
+            child: TextFormField(
+              key: const Key('referencia'),
+              controller: b.referencia,
+              enabled: editable,
+              inputFormatters: [LengthLimitingTextInputFormatter(255)],
+              decoration: InputDecoration(
+                hintText: b.modalidad == ModalidadDespacho.delivery ? 'Agregar referencia' : 'Referencia de ubicación',
+              ),
+            ),
           ),
           // Fecha y horario opcionales (pedido del cliente).
           if (b.modalidad == ModalidadDespacho.delivery) ...[
-            _gap,
-            _campoFecha(b, editable, 'Fecha de entrega (opcional)'),
-            _gap,
-            AppPickerField(
-              label: 'Horario de entrega (opcional)',
-              icon: Icons.schedule,
-              value: b.desde != null && b.hasta != null
-                  ? '${_horaVista(b.desde!)} - ${_horaVista(b.hasta!)}'
-                  : 'Sin horario',
-              onTap: editable ? () => _elegirHorario(b) : null,
-              onClear: editable && b.desde != null
-                  ? () => b.cambiar(() {
-                      b.desde = null;
-                      b.hasta = null;
-                    })
-                  : null,
+            _entre,
+            DespachoCampo(etiqueta: 'Fecha de entrega (opcional)', child: _campoFecha(b, editable)),
+            _entre,
+            DespachoCampo(
+              etiqueta: 'Horario de entrega (opcional)',
+              child: Row(
+                children: [
+                  Expanded(child: _hora(b, editable, desde: true)),
+                  const SizedBox(width: 10),
+                  Expanded(child: _hora(b, editable, desde: false)),
+                ],
+              ),
             ),
           ],
         ],
 
-        if (b.modalidad == ModalidadDespacho.tienda) ...[
-          const _Titulo('Datos de retiro'),
-          AppDropdownField<int>(
-            key: ValueKey('almacen-${b.almacenId}'),
-            label: 'Lugar de retiro',
-            value: b.almacenId,
-            items: [
-              for (final a in info.almacenes)
-                DropdownMenuItem(
-                  value: a.id,
-                  child: Text(a.nombre, overflow: TextOverflow.ellipsis),
-                ),
-            ],
-            onChanged: editable ? (v) => b.cambiar(() => b.almacenId = v) : null,
-            validator: (v) => v == null ? 'Requerido' : null,
-          ),
-          Padding(
-            padding: const EdgeInsets.only(left: 6, top: 4),
-            child: Text(almacen?.direccion ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: pequeno),
-          ),
-          const SizedBox(height: 12),
-          _campoFecha(b, editable, 'Fecha de retiro'),
-        ],
-
         const _Titulo('Indicaciones de despacho'),
         TextFormField(
+          key: const Key('indicaciones'),
           controller: b.indicaciones,
           enabled: editable,
-          minLines: 3,
+          minLines: 2,
           maxLines: 3,
           maxLength: 200,
           textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(hintText: 'Ej. Coordinar antes de la entrega.'),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          info.enIncidencia
-              ? 'El pedido sigue en Incidencias hasta resolverla.'
-              : editable
-              ? 'Al confirmar, el pedido será enviado a almacén.'
-              : 'El pedido ya está en preparación: solo lectura.',
-          style: pequeno,
+          decoration: InputDecoration(
+            hintText: 'Agregar indicaciones...',
+            enabledBorder: _recuadro(scheme.outlineVariant),
+            disabledBorder: _recuadro(scheme.outlineVariant),
+            focusedBorder: _recuadro(scheme.primary),
+          ),
         ),
       ],
     );
   }
 
-  Widget _campoFecha(_Borrador b, bool editable, String label) => AppPickerField(
-    label: label,
-    icon: Icons.event_outlined,
-    value: b.fecha == null ? 'Sin fecha' : DateFormat('dd/MM/yyyy').format(b.fecha!),
-    onTap: editable ? () => _elegirFecha(b) : null,
-    onClear: editable && b.fecha != null ? () => b.cambiar(() => b.fecha = null) : null,
+  /// Las indicaciones van en un recuadro, no en la píldora de los demás campos.
+  static OutlineInputBorder _recuadro(Color color) => OutlineInputBorder(
+    borderRadius: BorderRadius.circular(12),
+    borderSide: BorderSide(color: color),
   );
+
+  Widget _campoFecha(_Borrador b, bool editable) => InkWell(
+    borderRadius: BorderRadius.circular(26),
+    onTap: editable ? () => _elegirFecha(b) : null,
+    child: InputDecorator(
+      decoration: InputDecoration(
+        enabled: editable,
+        suffixIconConstraints: const BoxConstraints(minWidth: 48, minHeight: 24),
+        suffixIcon: editable && b.fecha != null
+            ? InkWell(
+                onTap: () => b.cambiar(() => b.fecha = null),
+                child: const Tooltip(message: 'Quitar', child: Icon(Icons.close, size: 20)),
+              )
+            : const Icon(Icons.event_outlined, size: 20),
+      ),
+      child: Text(
+        b.fecha == null ? 'Sin fecha' : DateFormat('dd/MM/yyyy').format(b.fecha!),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.bodyLarge,
+      ),
+    ),
+  );
+
+  /// El horario es un rango de las horas en que trabaja el cliente, de 8 a 6 (video del 10/12): se elige de una lista,
+  /// sin el reloj. Al elegir una punta, la otra se acomoda.
+  Widget _hora(_Borrador b, bool editable, {required bool desde}) {
+    final actual = desde ? b.desde : b.hasta;
+    final minutos = [
+      for (var h = desde ? 8 : 9; h <= (desde ? 17 : 18); h++) h * 60,
+      // Una hora guardada antes (o puesta en la web) que no está en la lista, como 9:30.
+      if (actual != null && (actual.minute != 0 || actual.hour < 8 || actual.hour > 18)) _minutos(actual),
+    ]..sort();
+    TimeOfDay de(int m) => TimeOfDay(hour: (m ~/ 60).clamp(0, 23), minute: m % 60);
+    return _Lista<int>(
+      key: ValueKey('${desde ? 'desde' : 'hasta'}-${b.desde}-${b.hasta}'),
+      hint: desde ? 'Desde' : 'Hasta',
+      value: actual == null ? null : _minutos(actual),
+      items: [
+        if (desde && actual != null) (id: -1, nombre: 'Sin horario'),
+        for (final m in minutos) (id: m, nombre: _horaVista(de(m))),
+      ],
+      onChanged: editable
+          ? (v) => b.cambiar(() {
+              if (v == null || v < 0) {
+                b.desde = null;
+                b.hasta = null;
+              } else if (desde) {
+                b.desde = de(v);
+                if (b.hasta == null || _minutos(b.hasta!) <= v) b.hasta = de(v + 60);
+              } else {
+                b.hasta = de(v);
+                if (b.desde == null || _minutos(b.desde!) >= v) b.desde = de(v - 60);
+              }
+            })
+          : null,
+    );
+  }
 
   static String? _requerido(String? v) => (v ?? '').trim().isEmpty ? 'Requerido' : null;
 }
@@ -1004,31 +1052,44 @@ extension on String {
 
 // ---------------------------------------------------------------------------------------------
 
-/// Título de sección (con una acción opcional a la derecha, como "Gestionar" de las agencias).
+/// Título de sección: separa con una línea (menos la primera) y puede llevar un ícono y una acción a la derecha, como
+/// "Gestionar" de las agencias.
 class _Titulo extends StatelessWidget {
   final String texto;
   final Widget? trailing;
+  final IconData? icono;
+  final bool primero;
 
-  const _Titulo(this.texto, {this.trailing});
+  const _Titulo(this.texto, {this.trailing, this.icono, this.primero = false});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 24, bottom: 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(texto, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!primero) const Divider(height: 24),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
+            children: [
+              if (icono != null) ...[
+                Icon(icono, size: 18, color: theme.colorScheme.onSurfaceVariant),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: Text(texto, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+              ),
+              ?trailing,
+            ],
           ),
-          ?trailing,
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
-/// Un título pequeño sobre un campo.
+/// Un título pequeño sobre un grupo de opciones.
 class _Etiqueta extends StatelessWidget {
   final String texto;
 
@@ -1038,45 +1099,134 @@ class _Etiqueta extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Text(
-        texto,
-        style: theme.textTheme.labelLarge?.copyWith(
-          fontWeight: FontWeight.w700,
-          color: theme.colorScheme.onSurfaceVariant,
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(texto, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+    );
+  }
+}
+
+/// "Cobrar al entregar / al retirar" con su interruptor. Viene apagado ("No cobrar").
+class _InterruptorCobro extends StatelessWidget {
+  final String titulo;
+  final bool cobrar;
+  final ValueChanged<bool>? onChanged;
+
+  const _InterruptorCobro({required this.titulo, required this.cobrar, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return MergeSemantics(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onChanged == null ? null : () => onChanged!(!cobrar),
+        child: Row(
+          children: [
+            Icon(Icons.account_balance_wallet_outlined, size: 20, color: scheme.onSurfaceVariant),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(titulo, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                  Text(
+                    cobrar ? 'Cobro requerido' : 'No cobrar',
+                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+            Switch(value: cobrar, onChanged: onChanged),
+          ],
         ),
       ),
     );
   }
 }
 
-/// Estado del pedido con su color (el de la web); en oscuro el texto se aclara para que se lea.
-class _EstadoChip extends StatelessWidget {
-  final EstadoDespacho estado;
+/// Lista desplegable en píldora, con el nombre del campo encima (`DespachoCampo`).
+class _Lista<T> extends StatelessWidget {
+  final String hint;
+  final T? value;
+  final List<({T id, String nombre})> items;
+  final ValueChanged<T?>? onChanged;
+  final String? Function(T?)? validator;
 
-  const _EstadoChip({required this.estado});
+  const _Lista({
+    super.key,
+    required this.hint,
+    required this.value,
+    required this.items,
+    required this.onChanged,
+    this.validator,
+  });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final texto = HSLColor.fromColor(estado.color).withLightness(dark ? 0.72 : 0.3).toColor();
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: estado.color.withValues(alpha: dark ? 0.24 : 0.12),
-        borderRadius: BorderRadius.circular(20),
+    return DropdownButtonFormField<T>(
+      initialValue: items.any((i) => i.id == value) ? value : null,
+      isExpanded: true,
+      icon: const Icon(Icons.keyboard_arrow_down),
+      style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurface),
+      hint: Text(
+        hint,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(estado.icono, size: 16, color: texto),
-          const SizedBox(width: 6),
-          Text(
-            estado.etiqueta,
-            style: theme.textTheme.labelMedium?.copyWith(color: texto, fontWeight: FontWeight.w700),
+      items: [
+        for (final i in items)
+          DropdownMenuItem(value: i.id, child: Text(i.nombre, overflow: TextOverflow.ellipsis)),
+      ],
+      onChanged: items.isEmpty ? null : onChanged,
+      validator: validator,
+    );
+  }
+}
+
+/// Una opción en su propia fila con el punto a la izquierda (el pago del flete del PDF).
+class _FilaRadio extends StatelessWidget {
+  final String titulo;
+  final bool elegida;
+  final VoidCallback? onTap;
+
+  const _FilaRadio({required this.titulo, required this.elegida, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Semantics(
+        button: true,
+        selected: elegida,
+        child: Material(
+          color: elegida ? scheme.primaryContainer : scheme.surfaceContainerLowest,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(color: elegida ? scheme.primary : scheme.outlineVariant),
           ),
-        ],
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+              child: Row(
+                children: [
+                  Icon(
+                    elegida ? Icons.radio_button_checked : Icons.circle,
+                    size: 18,
+                    color: elegida ? scheme.primary : scheme.outline,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(titulo, style: theme.textTheme.bodyMedium)),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1135,9 +1285,8 @@ class _Opcion<T> {
   final T valor;
   final String titulo;
   final IconData icono;
-  final String? sub;
 
-  const _Opcion(this.valor, this.titulo, this.icono, {this.sub});
+  const _Opcion(this.valor, this.titulo, this.icono);
 }
 
 /// Opciones en botones del mismo ancho y el mismo alto: la elegida con borde y fondo del color principal.
@@ -1147,7 +1296,16 @@ class _Opciones<T> extends StatelessWidget {
   final ValueChanged<T>? onChanged;
   final String? errorText;
 
-  const _Opciones({required this.opciones, required this.valor, required this.onChanged, this.errorText});
+  /// La modalidad: el nombre en una sola línea (se achica si no entra) y en negro también en la elegida.
+  final bool enUnaLinea;
+
+  const _Opciones({
+    required this.opciones,
+    required this.valor,
+    required this.onChanged,
+    this.errorText,
+    this.enUnaLinea = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1162,7 +1320,7 @@ class _Opciones<T> extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final o in opciones) ...[
-                if (o != opciones.first) const SizedBox(width: 8),
+                if (o != opciones.first) SizedBox(width: enUnaLinea ? 6 : 8),
                 Expanded(child: _boton(context, o, o.valor == valor, habilitado, scheme, theme)),
               ],
             ],
@@ -1179,6 +1337,17 @@ class _Opciones<T> extends StatelessWidget {
 
   Widget _boton(BuildContext context, _Opcion<T> o, bool activa, bool habilitado, ColorScheme scheme, ThemeData theme) {
     final color = activa ? scheme.primary : scheme.onSurfaceVariant;
+    final nombre = Text(
+      o.titulo,
+      textAlign: TextAlign.center,
+      maxLines: enUnaLinea ? 1 : 2,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.labelLarge?.copyWith(
+        fontSize: 13,
+        fontWeight: activa || enUnaLinea ? FontWeight.w700 : FontWeight.w500,
+        color: activa && !enUnaLinea ? scheme.onPrimaryContainer : scheme.onSurface,
+      ),
+    );
     return Semantics(
       button: true,
       selected: activa,
@@ -1188,44 +1357,25 @@ class _Opciones<T> extends StatelessWidget {
         child: Material(
           color: activa ? scheme.primaryContainer : scheme.surfaceContainerLowest,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(8),
             side: BorderSide(
               color: activa ? scheme.primary : (errorText != null ? scheme.error : scheme.outlineVariant),
-              width: activa ? 1.5 : 1,
+              width: activa ? 1.2 : 1,
             ),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: habilitado ? () => onChanged!(o.valor) : null,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 64),
+              constraints: const BoxConstraints(minHeight: 58),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(o.icono, size: 22, color: color),
+                    Icon(o.icono, size: 20, color: color),
                     const SizedBox(height: 4),
-                    Text(
-                      o.titulo,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: activa ? FontWeight.w700 : FontWeight.w500,
-                        color: activa ? scheme.onPrimaryContainer : scheme.onSurface,
-                      ),
-                    ),
-                    if (o.sub != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        o.sub!,
-                        textAlign: TextAlign.center,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                    ],
+                    if (enUnaLinea) FittedBox(fit: BoxFit.scaleDown, child: nombre) else nombre,
                   ],
                 ),
               ),

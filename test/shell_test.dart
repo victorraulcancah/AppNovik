@@ -109,8 +109,9 @@ void main() {
   });
 
   testWidgets('con cinco módulos o menos la barra los muestra todos, sin "Más"', (tester) async {
-    await _pump(tester, const ['Ventas', 'Stock', 'Productos', 'Documentos']);
-    for (final t in ['Inicio', 'Ventas', 'Stock', 'Productos', 'Documentos']) {
+    // Despachos sale siempre (todos lo ven, 717c7f8): con tres módulos más Inicio y Despachos son cinco.
+    await _pump(tester, const ['Ventas', 'Stock', 'Productos']);
+    for (final t in ['Inicio', 'Ventas', 'Stock', 'Productos', 'Despachos']) {
       expect(find.descendant(of: find.byType(NavigationBar), matching: find.text(t)), findsOneWidget);
     }
     expect(find.text('Más'), findsNothing);

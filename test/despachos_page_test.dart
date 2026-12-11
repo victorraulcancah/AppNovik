@@ -3,6 +3,8 @@ import 'package:app_novik/core/utils/either.dart';
 import 'package:app_novik/data/models/despacho_info_model.dart';
 import 'package:app_novik/data/datasources/theme_local_datasource.dart';
 import 'package:app_novik/data/models/despacho_model.dart';
+import 'package:app_novik/domain/entities/client_form_entity.dart';
+import 'package:app_novik/presentation/providers/clients_provider.dart';
 import 'package:app_novik/domain/entities/company_entity.dart';
 import 'package:app_novik/domain/entities/despacho_agencia_entity.dart';
 import 'package:app_novik/domain/entities/despacho_entity.dart';
@@ -68,6 +70,16 @@ class _Reportes implements DespachoReporteRepository {
   @override
   Future<Either<Failure, ResumenDespachos>> getResumen({required PeriodoMeses periodo, int? personaId}) async =>
       Either.left(const ServerFailure('Sin conexión'));
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+/// Sin departamentos: para las pantallas con ubicación basta con que respondan.
+class _Clients extends ChangeNotifier implements ClientsProvider {
+  @override
+  Future<Either<Failure, List<UbigeoItemEntity>>> departments() async => Either.right(const []);
+  @override
+  Future<Either<Failure, List<UbigeoItemEntity>>> provincesOf(String departmentId) async => Either.right(const []);
   @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
@@ -236,7 +248,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('la Información de despacho viene en "No cobrar", también al cambiar de modalidad', (tester) async {
+  testWidgets('la Información de despacho viene en "No cobrar" y por agencia no hay cobro', (tester) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -269,12 +281,70 @@ void main() {
     );
     await tester.tap(find.text('abrir'));
     await tester.pumpAndSettle();
-    bool cobrar() => tester.widget<SegmentedButton<bool>>(find.byType(SegmentedButton<bool>)).selected.single;
-    expect(cobrar(), isFalse);
+    // Viene en retiro (lo habitual de este cliente): interruptor apagado y sin pedir el lugar ni la fecha.
+    expect(find.text('Cobrar al retirar'), findsOneWidget);
+    expect(find.text('No cobrar'), findsOneWidget);
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+    expect(find.text('Importe por cobrar'), findsNothing);
+    expect(find.text('Lugar de retiro'), findsNothing);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(find.text('Cobro requerido'), findsOneWidget);
+    expect(find.text('Importe por cobrar'), findsOneWidget);
+    expect(find.text('Medio de cobro'), findsOneWidget);
 
     await tester.tap(find.text('Envío a agencia'));
     await tester.pumpAndSettle();
-    expect(cobrar(), isFalse);
+    expect(find.byType(Switch), findsNothing);
+    expect(find.text('Importe por cobrar'), findsNothing);
+    expect(find.text('Tipo de entrega en destino'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('la Información de despacho no se desborda en un teléfono angosto con letra grande', (tester) async {
+    tester.view.physicalSize = const Size(320, 2400);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final info = informacionDespachoFromJson({
+      'venta': {'id': 1, 'documento': 'V001-1', 'moneda': 'PEN', 'total': 100},
+      'mediosCobro': [
+        {'id': 1, 'nombre': 'TRANSFERENCIA INTERBANCARIA'},
+      ],
+      'estado': 'por_confirmar',
+      'editable': true,
+    });
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: _auth('Admin Empresa')),
+          ChangeNotifierProvider<ClientsProvider>(create: (_) => _Clients()),
+          Provider<DespachoInfoRepository>.value(value: _Info(info)),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showDespachoInfo(context, saleId: 1, documento: 'V001-1'),
+                child: const Text('abrir'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('abrir'));
+    await tester.pumpAndSettle();
+    for (final modalidad in ['Retiro en tienda', 'Envío a agencia']) {
+      await tester.tap(find.text(modalidad));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: modalidad);
+    }
+    await tester.tap(find.text('Entrega a domicilio'));
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 }
