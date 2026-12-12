@@ -898,24 +898,16 @@ class _DespachoInfoBodyState extends State<_DespachoInfoBody> {
 
         if (b.conDireccion) ...[
           const _Titulo('Dirección de entrega', icono: Icons.adjust),
-          // El delivery es en Lima y Callao: se elige solo el distrito. Por agencia puede ser cualquier lugar.
-          if (b.modalidad == ModalidadDespacho.delivery)
-            DespachoDistritoPicker(
-              department: b.department,
-              province: b.province,
-              district: b.district,
-              departamentos: _departamentosDelivery,
-              enabled: editable,
-            )
-          else
-            DespachoUbigeoPicker(
-              department: b.department,
-              province: b.province,
-              district: b.district,
-              required: true,
-              enabled: editable,
-              etiquetasArriba: true,
-            ),
+          // Departamento, provincia y distrito, como en la web, también en Delivery (video del cliente del 11/12: antes
+          // salía solo el distrito, con todos juntos).
+          DespachoUbigeoPicker(
+            department: b.department,
+            province: b.province,
+            district: b.district,
+            required: true,
+            enabled: editable,
+            etiquetasArriba: true,
+          ),
           _entre,
           DespachoCampo(
             etiqueta: b.modalidad == ModalidadDespacho.delivery ? 'Dirección' : 'Dirección de entrega',
