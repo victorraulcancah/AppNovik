@@ -3,6 +3,7 @@ import '../../core/utils/either.dart';
 import '../entities/document_entity.dart';
 import '../entities/report_entity.dart';
 import '../entities/report_ranking_entity.dart';
+import '../entities/tracking_entity.dart';
 
 abstract class ReportRepository {
   /// El reporte Ventas General. [page] y [pageSize] paginan los productos; [sortField]
@@ -68,4 +69,10 @@ abstract class ReportRepository {
 
   /// Una venta completa (para abrir su comprobante desde el reporte).
   Future<Either<Failure, DocumentEntity>> getSale(int id);
+
+  /// Tracking: la venta de cada mes de [anio], repartida por [dimension].
+  Future<Either<Failure, TrackingReport>> getTracking({
+    required int anio,
+    required TrackingDimension dimension,
+  });
 }

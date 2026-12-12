@@ -239,6 +239,7 @@ class DependencyInjection {
             searchProductCodesUseCase: SearchReportProductCodesUseCase(repository: _reportRepository),
             getRankingProductsUseCase: GetRankingProductsUseCase(repository: _reportRepository),
             getRankingProductDocumentsUseCase: GetRankingProductDocumentsUseCase(repository: _reportRepository),
+            getTrackingUseCase: GetTrackingUseCase(repository: _reportRepository),
             onSessionExpired: () => context.read<AuthProvider>().checkAuthStatus(),
           ),
           update: (context, auth, previous) => previous!..syncSession(auth.session),

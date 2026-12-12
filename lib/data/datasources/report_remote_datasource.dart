@@ -5,9 +5,11 @@ import '../../core/network/api_request.dart';
 import '../../domain/entities/document_entity.dart';
 import '../../domain/entities/report_entity.dart';
 import '../../domain/entities/report_ranking_entity.dart';
+import '../../domain/entities/tracking_entity.dart';
 import '../models/document_model.dart';
 import '../models/report_model.dart';
 import '../models/report_ranking_model.dart';
+import '../models/tracking_model.dart';
 
 abstract class ReportRemoteDataSource {
   Future<SalesReportEntity> getSalesReport({
@@ -73,6 +75,13 @@ abstract class ReportRemoteDataSource {
   });
 
   Future<DocumentEntity> getSale(String token, int id);
+
+  /// Tracking: la venta de cada mes de [anio], repartida por [dimension] (`/ventas/reporte-tracking`).
+  Future<TrackingReport> getTracking({
+    required String token,
+    required int anio,
+    required TrackingDimension dimension,
+  });
 }
 
 class ReportRemoteDataSourceImpl implements ReportRemoteDataSource {
@@ -385,5 +394,24 @@ class ReportRemoteDataSourceImpl implements ReportRemoteDataSource {
         ? body['data'] as Map<String, dynamic>
         : body as Map<String, dynamic>;
     return documentFromJson(json, DocumentKind.venta);
+  }
+
+  @override
+  Future<TrackingReport> getTracking({
+    required String token,
+    required int anio,
+    required TrackingDimension dimension,
+  }) async {
+    final body = await sendApiRequest(
+      () => client.get(
+        _uri('/ventas/reporte-tracking', {
+          'anio': ['$anio'],
+          'dimension': [dimension.name],
+        }),
+        headers: ApiConstants.authHeaders(token),
+      ),
+      retry: true,
+    );
+    return trackingFromJson(body as Map<String, dynamic>, dimension);
   }
 }

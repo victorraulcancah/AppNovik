@@ -3,6 +3,7 @@ import '../../core/utils/either.dart';
 import '../entities/document_entity.dart';
 import '../entities/report_entity.dart';
 import '../entities/report_ranking_entity.dart';
+import '../entities/tracking_entity.dart';
 import '../repositories/report_repository.dart';
 
 class GetSalesReportUseCase {
@@ -146,4 +147,13 @@ class GetReportSaleUseCase {
   GetReportSaleUseCase({required this.repository});
 
   Future<Either<Failure, DocumentEntity>> call(int id) => repository.getSale(id);
+}
+
+/// Tracking: la venta de cada mes del año, de todos o repartida por ejecutivo, cliente, marca...
+class GetTrackingUseCase {
+  final ReportRepository repository;
+  GetTrackingUseCase({required this.repository});
+
+  Future<Either<Failure, TrackingReport>> call({required int anio, required TrackingDimension dimension}) =>
+      repository.getTracking(anio: anio, dimension: dimension);
 }

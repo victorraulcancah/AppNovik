@@ -3,6 +3,7 @@ import '../../core/utils/either.dart';
 import '../../domain/entities/document_entity.dart';
 import '../../domain/entities/report_entity.dart';
 import '../../domain/entities/report_ranking_entity.dart';
+import '../../domain/entities/tracking_entity.dart';
 import '../../domain/repositories/report_repository.dart';
 import '../datasources/auth_local_datasource.dart';
 import '../datasources/report_remote_datasource.dart';
@@ -139,4 +140,11 @@ class ReportRepositoryImpl with TokenGuard implements ReportRepository {
   @override
   Future<Either<Failure, DocumentEntity>> getSale(int id) =>
       withToken((token) => remoteDataSource.getSale(token, id));
+
+  @override
+  Future<Either<Failure, TrackingReport>> getTracking({
+    required int anio,
+    required TrackingDimension dimension,
+  }) =>
+      withToken((token) => remoteDataSource.getTracking(token: token, anio: anio, dimension: dimension));
 }

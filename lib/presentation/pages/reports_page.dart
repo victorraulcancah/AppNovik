@@ -12,6 +12,7 @@ import '../widgets/report_filters.dart';
 import '../widgets/report_products.dart';
 import '../widgets/report_rankings.dart';
 import 'receipt_page.dart';
+import 'tracking_page.dart';
 
 const _limeColor = Color(0xFF84CC16);
 const _amberColor = Color(0xFFEAB308);
@@ -389,6 +390,7 @@ class _ReportsPageState extends State<ReportsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (reports.canSeeTracking) ...[_trackingCard(), const SizedBox(height: 12)],
         ProductsSummaryCard(
           top: top,
           showAmounts: byAmount,
@@ -408,6 +410,54 @@ class _ReportsPageState extends State<ReportsPage> {
           if (kind != reports.dashboardKinds.last) const SizedBox(height: 12),
         ],
       ],
+    );
+  }
+
+  /// Abre Tracking: la venta del año mes a mes (de todos o de un ejecutivo, cliente, marca…).
+  Widget _trackingCard() {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Material(
+      color: scheme.surfaceContainerLowest,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TrackingPage())),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 8, 12),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: _blueColor.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.insights_outlined, color: _blueColor),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Tracking', style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 2),
+                    Text(
+                      'La venta del año, mes a mes y por ejecutivo',
+                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

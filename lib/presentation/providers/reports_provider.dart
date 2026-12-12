@@ -8,6 +8,7 @@ import '../../domain/entities/document_entity.dart';
 import '../../domain/entities/report_entity.dart';
 import '../../domain/entities/report_ranking_entity.dart';
 import '../../domain/entities/session_context_entity.dart';
+import '../../domain/entities/tracking_entity.dart';
 import '../../domain/usecases/report_usecases.dart';
 
 /// Rangos de fechas del reporte: los mismos atajos que la web. `esteMes` es el predeterminado.
@@ -111,6 +112,7 @@ class ReportsProvider extends ChangeNotifier {
   final SearchReportProductCodesUseCase? _searchProductCodes;
   final GetRankingProductsUseCase? _getRankingProducts;
   final GetRankingProductDocumentsUseCase? _getRankingProductDocuments;
+  final GetTrackingUseCase? _getTracking;
 
   /// Se llama cuando el backend responde 401 (token vencido).
   final VoidCallback? _onSessionExpired;
@@ -127,11 +129,13 @@ class ReportsProvider extends ChangeNotifier {
     SearchReportProductCodesUseCase? searchProductCodesUseCase,
     GetRankingProductsUseCase? getRankingProductsUseCase,
     GetRankingProductDocumentsUseCase? getRankingProductDocumentsUseCase,
+    GetTrackingUseCase? getTrackingUseCase,
     VoidCallback? onSessionExpired,
     DateTime Function()? now,
   }) : _searchProductCodes = searchProductCodesUseCase,
        _getRankingProducts = getRankingProductsUseCase,
        _getRankingProductDocuments = getRankingProductDocumentsUseCase,
+       _getTracking = getTrackingUseCase,
        _getReport = getSalesReportUseCase,
        _export = exportSalesReportUseCase,
        _getCatalogs = getCatalogsUseCase,
@@ -208,6 +212,11 @@ class ReportsProvider extends ChangeNotifier {
 
   /// Los reportes que el usuario puede abrir, en el orden del selector.
   List<ReportKind> get availableKinds => [for (final k in ReportKind.values) if (canSee(k)) k];
+
+  /// Tracking (la venta del año mes a mes): lo ve quien entra a Reportes, menos el Jefe de Almacén, que no ve
+  /// importes (igual que la pestaña de la web). Al Vendedor el servidor le limita los datos a lo suyo.
+  bool get canSeeTracking =>
+      _getTracking != null && _permissions.contains('reportes.index') && !ocultarImportes;
 
   /// Los reportes por entidad que salen como tarjeta en Venta general.
   List<ReportKind> get dashboardKinds => [for (final k in availableKinds) if (k.isRanking) k];
@@ -811,6 +820,20 @@ class ReportsProvider extends ChangeNotifier {
   }
 
   /// Una venta completa, para abrir su comprobante.
+  /// Tracking de [anio] por [dimension]. Lo pide la pantalla Tracking, que guarda su propio estado.
+  Future<Either<Failure, TrackingReport>> loadTracking({
+    required int anio,
+    required TrackingDimension dimension,
+  }) async {
+    final getTracking = _getTracking;
+    if (getTracking == null) return Either.left(const ServerFailure('Tracking no está disponible'));
+    final result = await getTracking(anio: anio, dimension: dimension);
+    if (result.isLeft && result.left is AuthenticationFailure) {
+      _onSessionExpired?.call();
+    }
+    return result;
+  }
+
   Future<Either<Failure, DocumentEntity>> loadSale(int id) async {
     final result = await _getSale(id);
     if (result.isLeft && result.left is AuthenticationFailure) {

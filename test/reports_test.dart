@@ -12,6 +12,7 @@ import 'package:app_novik/domain/entities/report_entity.dart';
 import 'package:app_novik/domain/entities/report_ranking_entity.dart';
 import 'package:app_novik/domain/entities/saved_credentials_entity.dart';
 import 'package:app_novik/domain/entities/session_context_entity.dart';
+import 'package:app_novik/domain/entities/tracking_entity.dart';
 import 'package:app_novik/domain/entities/user_entity.dart';
 import 'package:app_novik/domain/repositories/auth_repository.dart';
 import 'package:app_novik/domain/repositories/report_repository.dart';
@@ -215,6 +216,13 @@ class _FakeRepo implements ReportRepository {
     sales.add(id);
     return Either.left(const ValidationFailure('sin venta en la prueba'));
   }
+
+  @override
+  Future<Either<Failure, TrackingReport>> getTracking({
+    required int anio,
+    required TrackingDimension dimension,
+  }) async =>
+      Either.left(const ValidationFailure('sin tracking en la prueba'));
 }
 
 ReportsProvider _provider(_FakeRepo repo, {SessionContextEntity? session}) => ReportsProvider(
