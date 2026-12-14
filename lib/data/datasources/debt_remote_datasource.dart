@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import '../../core/constants/api_constants.dart';
 import '../../core/network/api_request.dart';
+import '../../core/network/client_search.dart';
 import '../../domain/entities/debt_entity.dart';
 import '../models/debt_model.dart';
 
@@ -76,23 +77,25 @@ class DebtRemoteDataSourceImpl implements DebtRemoteDataSource {
     required bool onlyMine,
   }) async =>
       debtClientOptionsFromJson(
-        await sendApiRequest(
-          () => client.get(
-            // Sin texto: la lista completa de clientes (la misma del filtro de Documentos), para
-            // elegirlos de una lista; con texto, la búsqueda en el servidor.
-            search.isEmpty
-                ? _uri('/clientes/list', [
+        // Sin texto: la lista completa de clientes (la misma del filtro de Documentos), para elegirlos de una lista;
+        // con texto, la búsqueda en el servidor.
+        search.isEmpty
+            ? await sendApiRequest(
+                () => client.get(
+                  _uri('/clientes/list', [
                     MapEntry('company_id', '$companyId'),
                     if (onlyMine) const MapEntry('solo_mi_cartera', 'true'),
-                  ])
-                : _uri('/clientes/search', [
-                    MapEntry('company_id', '$companyId'),
-                    MapEntry('search', search),
-                    if (onlyMine) const MapEntry('validar_vendedor', 'true'),
                   ]),
-            headers: ApiConstants.authHeaders(token),
-          ),
-        ),
+                  headers: ApiConstants.authHeaders(token),
+                ),
+              )
+            : await searchClientsJson(
+                client: client,
+                token: token,
+                companyId: companyId,
+                search: search,
+                onlyMine: onlyMine,
+              ),
       );
 
   @override

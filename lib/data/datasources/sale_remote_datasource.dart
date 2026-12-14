@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../../core/constants/api_constants.dart';
 import '../../core/network/api_request.dart';
+import '../../core/network/client_search.dart';
 import '../../domain/entities/document_entity.dart';
 import '../../domain/entities/sale_entity.dart';
 import '../models/document_model.dart';
@@ -32,12 +33,7 @@ class SaleRemoteDataSourceImpl implements SaleRemoteDataSource {
 
   @override
   Future<List<ClientEntity>> searchClients(String token, int companyId, String search) async =>
-      clientsFromJson(await sendApiRequest(
-        () => client.get(
-          _uri('/clientes/search', {'company_id': '$companyId', 'search': search}),
-          headers: ApiConstants.authHeaders(token),
-        ),
-      ));
+      clientsFromJson(await searchClientsJson(client: client, token: token, companyId: companyId, search: search));
 
   @override
   Future<List<SaleProductEntity>> searchProducts(
