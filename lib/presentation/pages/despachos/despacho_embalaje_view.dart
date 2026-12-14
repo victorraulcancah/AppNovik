@@ -261,8 +261,10 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
         ? await showDespachoEnCamino(context, embalaje: d)
         : await showDespachoEntregado(context, embalaje: d);
     if (!ok || !mounted) return;
-    widget.onCambio();
-    await _cargar();
+    // Pedido del cliente (video del 13/12): al salir o entregar, la pantalla se cierra y se vuelve a la lista; quien
+    // marca "En camino" no es quien entrega.
+    widget.onGuardado();
+    widget.onCerrar();
   }
 
   /// "Imprimir" y "Compartir" de la guía (como la web): el PDF del servidor al diálogo de impresión o al de

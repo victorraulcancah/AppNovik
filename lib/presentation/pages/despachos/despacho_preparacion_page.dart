@@ -288,7 +288,14 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
     final detalle =
         d != null && const [EstadoDespacho.listo, EstadoDespacho.enCamino, EstadoDespacho.entregado].contains(d.estado);
 
-    final enEmbalaje = d != null && d.paso == 2 && !_verPaso1;
+    // Sin empezar no hay embalaje, aunque el pedido traiga el paso 2 de antes (volvió del vendedor): ahí no se podía
+    // finalizar.
+    final enEmbalaje =
+        d != null &&
+        d.paso == 2 &&
+        !_verPaso1 &&
+        d.estado != EstadoDespacho.porPreparar &&
+        d.estado != EstadoDespacho.porConfirmar;
     final producto = d == null || _abierto == null
         ? null
         : d.productos.where((p) => p.productSaleId == _abierto).firstOrNull;

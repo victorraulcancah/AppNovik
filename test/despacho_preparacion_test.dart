@@ -20,19 +20,30 @@ class _Repo implements DespachoAlmacenRepository {
   int paso;
   int retrocesos = 0;
   bool anulado = false;
+  bool salio = false;
   _Repo(this.estado, {this.indicaciones, this.paso = 1});
 
   @override
   Future<Either<Failure, DespachoEmbalaje>> getEmbalaje(int saleId) async => Either.right(
     despachoEmbalajeFromJson({
       'documento': 'V001-7675',
-      'estado': 'preparando',
+      'estado': estado,
       'paso': 2,
       'pesoCalculado': 0,
+      'puedeRepartir': true,
+      'choferes': [
+        {'id': 5, 'name': 'GUSTAVO MARTINEZ'},
+      ],
       'puedePreparar': true,
       'historial': [],
     }, saleId: saleId),
   );
+
+  @override
+  Future<Either<Failure, String?>> enCamino(int saleId, {int? choferId, String? repartidor, String? seguimiento}) async {
+    salio = true;
+    return Either.right('Pedido en camino');
+  }
 
   @override
   Future<Either<Failure, String?>> retrocederPreparacion(int saleId) async {
@@ -164,6 +175,51 @@ void main() {
     expect(find.byType(DespachoPreparacionPage), findsNothing);
     expect(find.text('Abrir'), findsOneWidget);
     expect(cambios, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('uno que volvió del vendedor con el paso 2 guardado abre la preparación, no el embalaje', (tester) async {
+    await _pantalla(tester, const ScreenLook(scale: 1.0, size: Size(390, 1200)), estado: 'por_preparar', paso: 2);
+    expect(find.text('Comenzar preparación'), findsOneWidget);
+    expect(find.text('Finalizar preparación'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('al marcar en camino se cierra y se vuelve a la lista', (tester) async {
+    const look = ScreenLook(scale: 1.0, size: Size(390, 1200));
+    await prepareLook(tester, look);
+    final repo = _Repo('listo', paso: 2);
+    var cambios = 0;
+    await tester.pumpWidget(
+      Provider<DespachoAlmacenRepository>.value(
+        value: repo,
+        child: lookApp(
+          look,
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => DespachoPreparacionPage(saleId: 1, documento: 'V001-7675', onCambio: () => cambios++),
+                ),
+              ),
+              child: const Text('Abrir'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Marcar en camino'));
+    await tester.pumpAndSettle();
+    // El botón de la hoja "Iniciar traslado".
+    await tester.tap(find.text('Marcar en camino').last);
+    await tester.pumpAndSettle();
+
+    expect(repo.salio, isTrue);
+    expect(find.byType(DespachoPreparacionPage), findsNothing);
+    expect(find.text('Abrir'), findsOneWidget);
+    expect(cambios, greaterThan(0));
     expect(tester.takeException(), isNull);
   });
 
