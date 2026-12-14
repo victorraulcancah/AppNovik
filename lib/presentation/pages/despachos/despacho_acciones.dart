@@ -9,6 +9,7 @@ import '../../components/components.dart';
 import '../../providers/auth_provider.dart';
 import '../../utils/success_snack.dart';
 import '../receipt_page.dart';
+import 'despacho_almacen_comun.dart' show nombrePropio;
 import 'despacho_incidencia_sheet.dart' show DespachoCampoTexto;
 
 /// Abre el documento de la venta (nota de venta, factura o boleta) como en Documentos. El servidor decide quién puede:
@@ -145,3 +146,161 @@ Future<void> abrirRutaDespacho(BuildContext context, RutaDespacho ruta, {require
         .showSnackBar(SnackBar(content: Text('No se pudo abrir ${waze ? 'Waze' : 'Google Maps'}')));
   }
 }
+
+/// Lo que ofrece el ⋮ de un pedido; el nombre de cada una es lo que devuelve [showAccionesPedido].
+enum AccionPedido {
+  incidencia(Icons.warning_amber_rounded, 'Registrar incidencia'),
+  retroceder(Icons.undo, 'Volver a preparación'),
+  regresar(Icons.undo, 'Regresar a Listo'),
+  devolver(Icons.undo, 'Devolver para corrección'),
+  cancelar(Icons.restart_alt, 'Cancelar');
+
+  const AccionPedido(this.icono, this.texto);
+
+  final IconData icono;
+  final String texto;
+}
+
+/// El ⋮ de un pedido, en la lista y en la preparación: un panel desde abajo (diseño del cliente; desde el 13/12, igual
+/// en todos los estados) con el pedido arriba, las acciones con su ícono y, con [ruta], Waze y Google Maps en
+/// "Navegación". Devuelve el nombre de la [AccionPedido] elegida, `waze`, `maps` o `null`.
+Future<String?> showAccionesPedido(
+  BuildContext context, {
+  required String documento,
+  String? cliente,
+  required List<AccionPedido> acciones,
+  bool ruta = false,
+}) => showModalBottomSheet<String>(
+  context: context,
+  showDragHandle: true,
+  useSafeArea: true,
+  isScrollControlled: true,
+  builder: (context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    void elegir(String key) => Navigator.of(context).pop(key);
+
+    Widget accion(AccionPedido a) {
+      final (color, fondo, texto) = switch (a) {
+        AccionPedido.incidencia => (
+          const Color(0xFFD97706),
+          dark ? const Color(0x33D97706) : const Color(0xFFFFF7ED),
+          null,
+        ),
+        AccionPedido.devolver => (
+          const Color(0xFFEA580C),
+          dark ? const Color(0x33EA580C) : const Color(0xFFFFF7ED),
+          const Color(0xFFEA580C),
+        ),
+        AccionPedido.cancelar => (scheme.error, scheme.errorContainer, scheme.error),
+        _ => (scheme.onSurfaceVariant, scheme.surfaceContainerHigh, null),
+      };
+      return InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => elegir(a.name),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(color: fondo, borderRadius: BorderRadius.circular(12)),
+                child: Icon(a.icono, size: 22, color: color),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  a.texto,
+                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600, color: texto),
+                ),
+              ),
+              Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+            ],
+          ),
+        ),
+      );
+    }
+
+    Widget navegar(String key, String imagen, String texto) => Expanded(
+      child: Material(
+        color: scheme.surfaceContainerLowest,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: scheme.outlineVariant),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => elegir(key),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+            child: Column(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(11),
+                  child: Image.asset(imagen, width: 44, height: 44, filterQuality: FilterQuality.medium),
+                ),
+                const SizedBox(height: 10),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(texto, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // El pedido y, a su lado, la ✕ (diseño del cliente).
+          Row(
+            children: [
+              Flexible(
+                child: Text(documento, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+              ),
+              const SizedBox(width: 4),
+              IconButton(
+                tooltip: 'Cerrar panel',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.close, size: 20),
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+            ],
+          ),
+          if (cliente != null)
+            Text(
+              nombrePropio(cliente),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          const Divider(height: 24),
+          for (final a in acciones) ...[
+            // Cancelar borra lo avanzado: va aparte.
+            if (a == AccionPedido.cancelar && acciones.length > 1) const Divider(height: 16),
+            accion(a),
+          ],
+          if (ruta) ...[
+            if (acciones.isNotEmpty) const Divider(height: 24),
+            Text('Navegación', style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                navegar('waze', 'assets/images/waze.png', 'Waze'),
+                const SizedBox(width: 12),
+                navegar('maps', 'assets/images/google_maps.png', 'Google Maps'),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  },
+);

@@ -11,6 +11,7 @@ import '../../../domain/entities/despacho_entity.dart';
 import '../../../domain/repositories/despacho_almacen_repository.dart';
 import '../../components/components.dart';
 import '../../utils/success_snack.dart';
+import 'despacho_acciones.dart';
 import 'despacho_almacen_comun.dart';
 import 'despacho_embalaje_view.dart';
 import 'despacho_incidencia_sheet.dart';
@@ -221,10 +222,28 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
     Navigator.of(context).pop();
   }
 
+  /// El ⋮ de la cabecera: el mismo panel que en la lista (captura del cliente del 13/12).
+  Future<void> _panel(List<AccionPedido> acciones) async {
+    final key = await showAccionesPedido(
+      context,
+      documento: _data?.documento ?? widget.documento,
+      cliente: _data?.cliente,
+      acciones: acciones,
+    );
+    if (!mounted) return;
+    switch (key) {
+      case 'incidencia':
+        await _incidencia();
+      case 'retroceder':
+        await _retroceder();
+      case 'cancelar':
+        await _cancelar();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final d = _data;
-    final scheme = Theme.of(context).colorScheme;
     final estado = d?.estado;
 
     // El ⋮ de la cabecera (propuesta del cliente): "Registrar incidencia" y "Cancelar", como la web.
@@ -321,44 +340,14 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (conIncidencia || conCancelar)
-                    PopupMenuButton<String>(
+                    IconButton(
                       tooltip: 'Más opciones',
                       icon: const Icon(Icons.more_vert),
-                      onSelected: (v) => switch (v) {
-                        'incidencia' => _incidencia(),
-                        'retroceder' => _retroceder(),
-                        _ => _cancelar(),
-                      },
-                      itemBuilder: (context) => [
-                        if (conIncidencia)
-                          const PopupMenuItem(
-                            value: 'incidencia',
-                            child: ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: Icon(Icons.warning_amber_rounded, color: Color(0xFFF59E0B)),
-                              title: Text('Registrar incidencia'),
-                            ),
-                          ),
-                        if (conRetroceder)
-                          const PopupMenuItem(
-                            value: 'retroceder',
-                            child: ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: Icon(Icons.undo),
-                              title: Text('Volver a preparación'),
-                            ),
-                          ),
-                        if ((conIncidencia || conRetroceder) && conCancelar) const PopupMenuDivider(),
-                        if (conCancelar)
-                          PopupMenuItem(
-                            value: 'cancelar',
-                            child: ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: Icon(Icons.restart_alt, color: scheme.error),
-                              title: Text('Cancelar', style: TextStyle(color: scheme.error)),
-                            ),
-                          ),
-                      ],
+                      onPressed: () => _panel([
+                        if (conIncidencia) AccionPedido.incidencia,
+                        if (conRetroceder) AccionPedido.retroceder,
+                        if (conCancelar) AccionPedido.cancelar,
+                      ]),
                     ),
                   IconButton(
                     tooltip: 'Cerrar',

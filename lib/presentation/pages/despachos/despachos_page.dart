@@ -587,42 +587,27 @@ class _DespachoCard extends StatelessWidget {
           const [EstadoDespacho.preparando, EstadoDespacho.listo, EstadoDespacho.enCamino].contains(fila.estado)) ||
       (lista.esChofer && fila.estado == EstadoDespacho.enCamino);
 
-  /// El ⋮ de En camino abre un panel (diseño del cliente), no la lista de opciones.
-  Future<void> _panelEnCamino(BuildContext context) async {
-    final key = await showAccionesEnCamino(
+  /// Lo del ⋮, como en la web: Registrar incidencia, y Devolver para corrección o Regresar a Listo según el estado.
+  /// Sin "Información de despacho" ni "Ver productos": repetían lo que abre el ojito (pedido del cliente).
+  List<AccionPedido> get _acciones => [
+    if (_conIncidencia) AccionPedido.incidencia,
+    if (lista.puedePreparar && fila.estado == EstadoDespacho.enCamino) AccionPedido.regresar,
+    if (lista.puedePreparar && fila.estado == EstadoDespacho.porPreparar) AccionPedido.devolver,
+  ];
+
+  /// Waze y Google Maps, solo En camino.
+  bool get _conRuta => fila.estado == EstadoDespacho.enCamino && fila.ruta != null;
+
+  /// El ⋮ abre el mismo panel en todos los estados (captura del cliente del 13/12).
+  Future<void> _panel(BuildContext context) async {
+    final key = await showAccionesPedido(
       context,
       documento: fila.documento,
       cliente: fila.cliente,
-      incidencia: _conIncidencia,
-      regresar: lista.puedePreparar,
-      ruta: fila.ruta != null,
+      acciones: _acciones,
+      ruta: _conRuta,
     );
     if (key != null && context.mounted) await _accion(context, key);
-  }
-
-  /// Los tres puntitos de los demás estados, como en la web: Registrar incidencia y Devolver para corrección. Sin
-  /// "Información de despacho" ni "Ver productos": repetían lo que abre el ojito (pedido del cliente).
-  List<PopupMenuEntry<String>> _menu() {
-    final f = fila;
-    PopupMenuItem<String> item(String key, IconData icon, String label, Color color, {bool texto = false}) =>
-        PopupMenuItem(
-          value: key,
-          child: Row(
-            children: [
-              Icon(icon, size: 20, color: color),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(label, style: texto ? TextStyle(color: color) : null),
-              ),
-            ],
-          ),
-        );
-    return [
-      if (_conIncidencia)
-        item('incidencia', Icons.warning_amber_rounded, 'Registrar incidencia', const Color(0xFFF59E0B)),
-      if (lista.puedePreparar && f.estado == EstadoDespacho.porPreparar)
-        item('devolver', Icons.undo, 'Devolver para corrección', const Color(0xFFEA580C), texto: true),
-    ];
   }
 
   static Color _azul(BuildContext context) =>
@@ -723,7 +708,6 @@ class _DespachoCard extends StatelessWidget {
         : cobra
         ? 'Por cobrar ${f.simbolo} ${NumberFormat('#,##0.00', 'en_US').format(f.importe)}'
         : (f.modalidad != null ? 'No cobrar' : null);
-    final menu = _menu();
     final boton = _boton();
     final ejecutivo = !lista.esChofer && f.ejecutivo != null ? nombrePropio(nombreEInicial(f.ejecutivo!)) : null;
     // Diseño del cliente (11/12): a la derecha solo la modalidad y, debajo, dos filas con el destino: la agencia y a
@@ -777,23 +761,12 @@ class _DespachoCard extends StatelessWidget {
                             ),
                     ),
                     if (f.fecha != null) Text(_fecha.format(f.fecha!), style: tenue),
-                    if (f.estado == EstadoDespacho.enCamino)
-                      IconButton(
-                        tooltip: 'Más acciones',
-                        icon: const Icon(Icons.more_vert),
-                        // Sin nada que hacer (un vendedor sin dirección de ruta), apagado.
-                        onPressed: _conIncidencia || lista.puedePreparar || f.ruta != null
-                            ? () => _panelEnCamino(context)
-                            : null,
-                      )
-                    else
-                      PopupMenuButton<String>(
-                        tooltip: 'Más acciones',
-                        enabled: menu.isNotEmpty,
-                        icon: const Icon(Icons.more_vert),
-                        itemBuilder: (_) => menu,
-                        onSelected: (k) => _accion(context, k),
-                      ),
+                    IconButton(
+                      tooltip: 'Más acciones',
+                      icon: const Icon(Icons.more_vert),
+                      // Sin nada que hacer (un vendedor sin dirección de ruta), apagado.
+                      onPressed: _acciones.isNotEmpty || _conRuta ? () => _panel(context) : null,
+                    ),
                   ],
                 ),
                 Padding(

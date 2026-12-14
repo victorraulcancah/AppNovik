@@ -197,6 +197,34 @@ void main() {
     expect(tester.testTextInput.isVisible, isTrue);
   });
 
+  testWidgets('el ⋮ abre el mismo panel en los demás estados, con lo que toca en cada uno', (tester) async {
+    await _pantalla(
+      tester,
+      filas: [
+        {'sale_id': 1, 'documento': 'V001-200', 'cliente': 'ANA', 'estado': 'listo', 'modalidad': 'tienda'},
+        {'sale_id': 2, 'documento': 'V001-201', 'cliente': 'LUIS', 'estado': 'por_preparar', 'modalidad': 'delivery'},
+      ],
+    );
+    Future<void> abrir(int i) async {
+      await tester.tap(find.byTooltip('Más acciones').at(i));
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsOneWidget);
+    }
+
+    await abrir(0);
+    expect(find.text('Registrar incidencia'), findsOneWidget);
+    expect(find.text('Devolver para corrección'), findsNothing);
+    expect(find.text('Navegación'), findsNothing);
+    await tester.tap(find.byTooltip('Cerrar panel'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+
+    await abrir(1);
+    expect(find.text('Devolver para corrección'), findsOneWidget);
+    expect(find.text('Registrar incidencia'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('sin pestañas arriba: Reportes y Ajustes van en Acciones y el buscador dice solo "Buscar"', (
     tester,
   ) async {
