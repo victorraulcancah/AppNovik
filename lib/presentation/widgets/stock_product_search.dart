@@ -23,7 +23,6 @@ class StockProductSearch extends StatefulWidget {
   search;
   final String Function(StockProductEntity product) detail;
   final ValueChanged<StockProductEntity> onPick;
-  final String hint;
   final bool enabled;
 
   /// Agrega solo el producto cuando la búsqueda devuelve exactamente uno.
@@ -37,7 +36,6 @@ class StockProductSearch extends StatefulWidget {
     required this.search,
     required this.detail,
     required this.onPick,
-    this.hint = 'Buscar producto por nombre, código, marca…',
     this.enabled = true,
     this.autoPickSingle = true,
     this.delay = const Duration(milliseconds: 400),
@@ -125,7 +123,7 @@ class _StockProductSearchState extends State<StockProductSearch> {
         SearchBar(
           controller: _controller,
           enabled: widget.enabled,
-          hintText: widget.hint,
+          hintText: 'Buscar',
           elevation: const WidgetStatePropertyAll(0),
           leading: const Icon(Icons.search),
           padding: const WidgetStatePropertyAll(

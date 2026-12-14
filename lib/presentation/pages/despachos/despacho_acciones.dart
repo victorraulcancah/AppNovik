@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -145,6 +146,112 @@ Future<void> abrirRutaDespacho(BuildContext context, RutaDespacho ruta, {require
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text('No se pudo abrir ${waze ? 'Waze' : 'Google Maps'}')));
   }
+}
+
+/// "3:05 p. m.".
+String horaDespacho(DateTime f) =>
+    '${f.hour % 12 == 0 ? 12 : f.hour % 12}:${f.minute.toString().padLeft(2, '0')} ${f.hour < 12 ? 'a. m.' : 'p. m.'}';
+
+/// "Documento anulado" (PDF del cliente del 14/12): cuándo y quién. Solo se cierra con "Entendido".
+Future<void> showDocumentoAnulado(
+  BuildContext context, {
+  required String documento,
+  required AnulacionDocumento anulacion,
+  required EstadoDespacho estado,
+}) {
+  final enPreparacion = estado == EstadoDespacho.porPreparar || estado == EstadoDespacho.preparando;
+  final fecha = anulacion.fecha;
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) {
+      final theme = Theme.of(context);
+      final scheme = theme.colorScheme;
+      Widget dato(IconData icono, String nombre, String valor) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            Icon(icono, size: 18, color: scheme.onSurfaceVariant),
+            const SizedBox(width: 8),
+            Text(nombre, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                valor,
+                textAlign: TextAlign.end,
+                style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+      );
+      return PopScope(
+        canPop: false,
+        child: Dialog(
+          backgroundColor: scheme.surfaceContainerLowest,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 380),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.block, size: 40, color: scheme.error),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Documento anulado',
+                              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                            ),
+                            Text(
+                              documento,
+                              style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    enPreparacion
+                        ? 'No es posible continuar con la preparación de este documento.'
+                        : 'No es posible continuar con el despacho de este documento.',
+                  ),
+                  const Divider(height: 24),
+                  dato(
+                    Icons.calendar_today_outlined,
+                    'Fecha y hora',
+                    fecha == null ? '—' : '${DateFormat('dd/MM/yy').format(fecha)} · ${horaDespacho(fecha)}',
+                  ),
+                  const Divider(height: 1),
+                  dato(Icons.person_outline, 'Anulado por', anulacion.por ?? '—'),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF2563EB),
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size.fromHeight(48),
+                    ),
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Entendido'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 /// Lo que ofrece el ⋮ de un pedido; el nombre de cada una es lo que devuelve [showAccionesPedido].

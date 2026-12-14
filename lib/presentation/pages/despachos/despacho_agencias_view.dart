@@ -160,7 +160,6 @@ class _GestionAgenciasState extends State<_GestionAgencias> {
             ),
           ),
           AppSearchBar(
-            hint: 'Buscar agencia...',
             controller: _buscar,
             voice: false,
             onChanged: (v) => setState(() => _texto = v),

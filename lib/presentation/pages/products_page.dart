@@ -287,7 +287,6 @@ class _ProductsPageState extends State<ProductsPage> {
         Column(
           children: [
             AppSearchBar(
-              hint: 'Buscar por nombre, código…',
               controller: _searchController,
               onChanged: _onSearchChanged,
               onSubmitted: _onSearchSubmitted,

@@ -308,7 +308,6 @@ class _ReportsPageState extends State<ReportsPage> {
           children: [
             _productsHeader(reports, report),
             AppSearchBar(
-              hint: 'Buscar por código o nombre',
               controller: _productSearch,
               onChanged: _searchProducts,
               onFilter: () => showReportFilters(context),

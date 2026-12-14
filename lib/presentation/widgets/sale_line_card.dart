@@ -350,15 +350,15 @@ class _SaleLineCardState extends State<SaleLineCard> {
             decoration: InputDecoration(
               isDense: true,
               filled: true,
-              fillColor: scheme.surfaceContainerHigh,
+              fillColor: theme.inputDecorationTheme.fillColor,
               contentPadding: const EdgeInsets.symmetric(vertical: 9),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none,
+                borderSide: BorderSide(color: scheme.outlineVariant),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none,
+                borderSide: BorderSide(color: scheme.outlineVariant),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),

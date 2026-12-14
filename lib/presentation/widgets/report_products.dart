@@ -314,7 +314,6 @@ class _EntityProductsBodyState extends State<_EntityProductsBody> {
       children: [
         // El buscador de la web ("Buscar producto"): por código o nombre.
         AppSearchBar(
-          hint: 'Buscar por código o nombre',
           controller: _search,
           onChanged: _onSearch,
           actions: [

@@ -976,7 +976,7 @@ void main() {
       await tester.ensureVisible(inForm(find.text('Proveedor *')));
       await tester.tap(inForm(find.text('Proveedor *')));
       await tester.pumpAndSettle();
-      expect(find.text('Buscar'), findsOneWidget);
+      expect(find.text('Buscar'), findsNWidgets(2)); // el de la pantalla y el de la lista
       await tester.tap(find.text('IMPORTADORA SAC'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Aplicar'));

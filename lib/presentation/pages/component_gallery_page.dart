@@ -165,7 +165,6 @@ class _ComponentGalleryPageState extends State<ComponentGalleryPage> {
             trailing: AppAccountMenu(),
           ),
           AppSearchBar(
-            hint: 'Buscar por nombre, código…',
             onFilter: _openFilters,
             filterActive: _filtersActive,
           ),

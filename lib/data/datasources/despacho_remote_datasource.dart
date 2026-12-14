@@ -78,6 +78,8 @@ class DespachoRemoteDataSourceImpl implements DespachoRemoteDataSource {
         // fechas las aplica el servidor (sin fechas: lo que está en curso y los entregados de hoy).
         _uri(_base, {
           'buscar': buscar,
+          // También los anulados hoy, para avisar que no se despachen.
+          'con_anulados': '1',
           if (desde != null && hasta != null) ...{'desde': _dia(desde), 'hasta': _dia(hasta)},
         }),
         headers: ApiConstants.authHeaders(token),

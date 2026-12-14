@@ -1012,7 +1012,7 @@ void main() {
     testWidgets('el buscador no tiene micrófono', (tester) async {
       await _pump(tester);
 
-      expect(find.widgetWithText(TextField, 'Búsqueda por nombre…'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Buscar'), findsOneWidget);
       expect(find.byTooltip('Buscar por voz'), findsNothing);
     });
 
@@ -1296,7 +1296,7 @@ void main() {
     testWidgets('el buscador del detalle no tiene micrófono', (tester) async {
       await openDetail(tester);
 
-      expect(find.widgetWithText(TextField, 'Búsqueda por nombre, código…'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Buscar'), findsOneWidget);
       expect(find.byTooltip('Buscar por voz'), findsNothing);
     });
 

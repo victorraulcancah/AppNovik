@@ -560,7 +560,6 @@ class _RankingViewState extends State<RankingView> {
           ),
         ),
         AppSearchBar(
-          hint: widget.onSearchCodes == null ? 'Buscar por nombre' : 'Buscar por nombre o código de producto',
           controller: _search,
           onChanged: _onChanged,
           onFilter: widget.onFilter,

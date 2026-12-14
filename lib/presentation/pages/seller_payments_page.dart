@@ -238,7 +238,6 @@ class _SellerPaymentsPageState extends State<SellerPaymentsPage> {
         Column(
           children: [
             AppSearchBar(
-              hint: 'Buscar',
               controller: _searchController,
               onChanged: _onSearchChanged,
               onSubmitted: _onSearchSubmitted,

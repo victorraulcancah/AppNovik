@@ -76,6 +76,11 @@ class AppTheme {
           surfaceTint: Colors.transparent,
         );
 
+    // Pedido del cliente (14/12): las casillas y buscadores con fondo blanco; el borde las separa del fondo. En modo
+    // oscuro siguen en gris, sin borde.
+    final campo = isLight ? scheme.surfaceContainerLowest : scheme.surfaceContainerHigh;
+    final bordeCampo = isLight ? scheme.outlineVariant : Colors.transparent;
+
     OutlineInputBorder border([
       Color color = Colors.transparent,
       double width = 1,
@@ -107,18 +112,24 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: scheme.surfaceContainerHigh,
+        fillColor: campo,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 16,
           vertical: 18,
         ),
-        border: border(),
-        enabledBorder: border(),
+        border: border(bordeCampo),
+        enabledBorder: border(bordeCampo),
+        disabledBorder: border(bordeCampo),
         focusedBorder: border(primary, 1.6),
         errorBorder: border(scheme.error),
         focusedErrorBorder: border(scheme.error, 1.6),
         prefixIconColor: scheme.onSurfaceVariant,
         suffixIconColor: scheme.onSurfaceVariant,
+      ),
+      searchBarTheme: SearchBarThemeData(
+        backgroundColor: WidgetStatePropertyAll(campo),
+        side: WidgetStatePropertyAll(BorderSide(color: bordeCampo)),
+        elevation: const WidgetStatePropertyAll(0),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(

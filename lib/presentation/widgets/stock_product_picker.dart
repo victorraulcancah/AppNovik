@@ -155,7 +155,7 @@ class _PickerBodyState extends State<_PickerBody> {
                 autofocus: (widget.initialQuery ?? '').trim().isEmpty,
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
-                  hintText: 'Nombre, código, marca…',
+                  hintText: 'Buscar',
                   prefixIcon: const Icon(Icons.search),
                   suffixIcon: VoiceSearchButton(onResult: _onScanned),
                 ),

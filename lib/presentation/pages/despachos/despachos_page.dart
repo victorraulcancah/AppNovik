@@ -191,7 +191,6 @@ class _DespachosLista extends StatelessWidget {
             Column(
               children: [
                 AppSearchBar(
-                  hint: 'Buscar',
                   controller: search,
                   onChanged: onSearchChanged,
                   onFilter: () => showFiltrosDespachos(context),
@@ -432,7 +431,7 @@ class _ChipsVista extends StatelessWidget {
                   Flexible(
                     child: Text(
                       // En Listos y En camino, todos los del estado aunque se vea una pestaña (diseño del cliente).
-                      cargando ? titulo : '$titulo (${p.conPestanas ? p.delEstado.length : p.filas.length})',
+                      cargando ? titulo : '$titulo (${DespachosProvider.vigentes(p.conPestanas ? p.delEstado : p.filas)})',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -545,6 +544,10 @@ class _DespachoCard extends StatelessWidget {
   Future<void> _abrir(BuildContext context) async {
     final p = context.read<DespachosProvider>();
     final f = fila;
+    // Anulado: no se abre; se dice cuándo y quién.
+    if (f.anulado != null) {
+      return showDocumentoAnulado(context, documento: f.documento, anulacion: f.anulado!, estado: f.estado);
+    }
     if (_bloqueado) return _snack(context, 'Falta que el vendedor confirme el despacho');
     if (f.estado == EstadoDespacho.incidencia) return _verIncidencias(context);
     final cambio = f.estado == EstadoDespacho.porConfirmar
@@ -614,7 +617,8 @@ class _DespachoCard extends StatelessWidget {
       Theme.of(context).brightness == Brightness.dark ? const Color(0xFF93C5FD) : const Color(0xFF2563EB);
 
   Widget _enlace(BuildContext context, IconData icon, String texto, VoidCallback onTap) {
-    final color = _azul(context);
+    // En un anulado, la orden va en gris (PDF del cliente del 14/12).
+    final color = fila.anulado == null ? _azul(context) : Theme.of(context).colorScheme.onSurfaceVariant;
     return InkWell(
       borderRadius: BorderRadius.circular(6),
       onTap: onTap,
@@ -680,6 +684,10 @@ class _DespachoCard extends StatelessWidget {
   /// el nombre de lo que toca hacer. Relleno si le toca a quien lo ve; si no, suave. Sin botón si aún no se puede abrir.
   ({String texto, bool principal})? _boton() {
     final f = fila;
+    // Del anulado solo queda "Detalle" En camino, como en el PDF del cliente; como la tarjeta, avisa que se anuló.
+    if (f.anulado != null) {
+      return f.estado == EstadoDespacho.enCamino ? (texto: 'Detalle', principal: false) : null;
+    }
     if (_bloqueado) return null;
     return switch (f.estado) {
       EstadoDespacho.porConfirmar => (texto: 'Completar datos', principal: true),
@@ -760,13 +768,27 @@ class _DespachoCard extends StatelessWidget {
                               style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
                             ),
                     ),
-                    if (f.fecha != null) Text(_fecha.format(f.fecha!), style: tenue),
-                    IconButton(
-                      tooltip: 'Más acciones',
-                      icon: const Icon(Icons.more_vert),
-                      // Sin nada que hacer (un vendedor sin dirección de ruta), apagado.
-                      onPressed: _acciones.isNotEmpty || _conRuta ? () => _panel(context) : null,
-                    ),
+                    if (f.anulado != null) ...[
+                      // En lugar de la fecha, "Anulado", sin cambiar el alto de la fila. Listos y En camino llevan
+                      // además el ⋮ (PDF del cliente), que explica por qué no se hace nada.
+                      const SizedBox(height: 48, child: Center(child: _Anulado())),
+                      if (f.estado == EstadoDespacho.listo || f.estado == EstadoDespacho.enCamino)
+                        IconButton(
+                          tooltip: 'Documento anulado',
+                          icon: const Icon(Icons.more_vert),
+                          onPressed: () => _abrir(context),
+                        )
+                      else
+                        const SizedBox(width: 12),
+                    ] else ...[
+                      if (f.fecha != null) Text(_fecha.format(f.fecha!), style: tenue),
+                      IconButton(
+                        tooltip: 'Más acciones',
+                        icon: const Icon(Icons.more_vert),
+                        // Sin nada que hacer (un vendedor sin dirección de ruta), apagado.
+                        onPressed: _acciones.isNotEmpty || _conRuta ? () => _panel(context) : null,
+                      ),
+                    ],
                   ],
                 ),
                 Padding(
@@ -875,9 +897,11 @@ class _DespachoCard extends StatelessWidget {
                             ),
                           ),
                       ],
-                      linea,
                       // La orden de despacho, el estado (en "Todos" o en Incidencias), ⚠ y "Devuelto"; el botón a la
                       // derecha. En pantallas angostas o con letra grande, el botón baja a su propia fila.
+                      // De un anulado sin orden ni estado que mostrar, nada.
+                      if (f.anulado == null || f.despacho != null || estadoFiltro == null) linea,
+                      if (f.anulado == null || f.despacho != null || estadoFiltro == null)
                       LayoutBuilder(
                         builder: (context, c) {
                           final insignias = Wrap(
@@ -895,7 +919,7 @@ class _DespachoCard extends StatelessWidget {
                                 // Preparando ya se ve en la barra de avance.
                                 if (estadoFiltro == null && avance == null)
                                   EstadoDespachoBadge(estado: f.estado, avance: f.avance),
-                                if (f.incidencias > 0)
+                                if (f.incidencias > 0 && f.anulado == null)
                                   Tooltip(
                                     message: '${f.incidencias} incidencia${f.incidencias == 1 ? '' : 's'} sin resolver',
                                     child: InkWell(
@@ -904,7 +928,7 @@ class _DespachoCard extends StatelessWidget {
                                       child: AppStatusBadge(label: '⚠ ${f.incidencias}', tone: AppBadgeTone.warning),
                                     ),
                                   ),
-                                if (f.devuelto != null)
+                                if (f.devuelto != null && f.anulado == null)
                                   Tooltip(
                                     message: 'Devuelto por almacén para corrección: ${f.devuelto}',
                                     triggerMode: TooltipTriggerMode.tap,
@@ -934,6 +958,7 @@ class _DespachoCard extends StatelessWidget {
                           );
                         },
                       ),
+                      if (f.anulado != null) _AvisoAnulado(anulacion: f.anulado!, estado: f.estado),
                     ],
                   ),
                 ),
@@ -942,6 +967,85 @@ class _DespachoCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// La etiqueta roja "Anulado" de la tarjeta.
+class _Anulado extends StatelessWidget {
+  const _Anulado();
+
+  @override
+  Widget build(BuildContext context) {
+    final rojo = Theme.of(context).colorScheme.error;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(color: rojo.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(999)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.block, size: 15, color: rojo),
+          const SizedBox(width: 6),
+          Text('Anulado', style: TextStyle(color: rojo, fontWeight: FontWeight.w700, fontSize: 13)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Abajo de la tarjeta de un anulado: cuándo y qué no hacer, según la etapa en la que estaba.
+class _AvisoAnulado extends StatelessWidget {
+  final AnulacionDocumento anulacion;
+  final EstadoDespacho estado;
+
+  const _AvisoAnulado({required this.anulacion, required this.estado});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final rojo = theme.colorScheme.error;
+    final fecha = anulacion.fecha;
+    final aviso = switch (estado) {
+      EstadoDespacho.porConfirmar => 'No confirmar despacho',
+      EstadoDespacho.porPreparar => 'No iniciar preparación',
+      EstadoDespacho.preparando => 'Detener preparación',
+      EstadoDespacho.listo => 'No entregar. Reubicar productos.',
+      EstadoDespacho.enCamino => 'No entregar. Retornar a almacén.',
+      _ => 'Documento anulado',
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Padding(padding: EdgeInsets.symmetric(vertical: 10), child: Divider(height: 1)),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Fecha de anulación',
+                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+            ),
+            Text(
+              fecha == null ? '—' : '${DateFormat('dd/MM').format(fecha)} · ${horaDespacho(fecha)}',
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(color: rojo.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(10)),
+          child: Row(
+            children: [
+              Icon(Icons.error_outline, size: 18, color: rojo),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(aviso, style: TextStyle(color: rojo, fontWeight: FontWeight.w600, fontSize: 13)),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

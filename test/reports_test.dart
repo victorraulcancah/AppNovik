@@ -1009,7 +1009,7 @@ void main() {
       await openProducts(tester);
 
       // Sin la fila de fechas de Venta general: los filtros y el Excel van junto al buscador.
-      expect(find.widgetWithText(TextField, 'Buscar por código o nombre'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Buscar'), findsOneWidget);
       expect(find.byTooltip('Filtros'), findsOneWidget);
       expect(find.byTooltip('Ordenar'), findsNothing); // el orden va dentro de los filtros
       expect(find.byTooltip('Descargar Excel'), findsOneWidget);
@@ -1017,12 +1017,12 @@ void main() {
 
       // Por código, por nombre y por marca.
       for (final text in ['sub-12', 'woofer', 'pioneer']) {
-        await tester.enterText(find.widgetWithText(TextField, 'Buscar por código o nombre'), text);
+        await tester.enterText(find.widgetWithText(TextField, 'Buscar'), text);
         await tester.pumpAndSettle();
         expect(find.text('SUBWOOFER 12"'), findsOneWidget, reason: text);
       }
 
-      await tester.enterText(find.widgetWithText(TextField, 'Buscar por código o nombre'), 'zzz');
+      await tester.enterText(find.widgetWithText(TextField, 'Buscar'), 'zzz');
       await tester.pumpAndSettle();
       expect(find.text('SUBWOOFER 12"'), findsNothing);
       expect(find.text('Sin resultados'), findsOneWidget);

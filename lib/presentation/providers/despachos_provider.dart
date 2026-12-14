@@ -157,7 +157,7 @@ class DespachosProvider extends ChangeNotifier {
     final cuenta = <String, int>{};
     for (final f in dePestana) {
       final d = f.destino;
-      if (d != null) cuenta[d] = (cuenta[d] ?? 0) + 1;
+      if (d != null) cuenta[d] = (cuenta[d] ?? 0) + (f.anulado == null ? 1 : 0);
     }
     return {for (final k in cuenta.keys.toList()..sort()) k: cuenta[k]!};
   }
@@ -196,7 +196,10 @@ class DespachosProvider extends ChangeNotifier {
     return base;
   }
 
-  int conteo(EstadoDespacho e) => filtradas.where((f) => f.estado == e).length;
+  /// Cuántos de estos pedidos cuentan: los de documentos anulados se ven, pero no suman.
+  static int vigentes(Iterable<FilaDespacho> filas) => filas.where((f) => f.anulado == null).length;
+
+  int conteo(EstadoDespacho e) => vigentes(filtradas.where((f) => f.estado == e));
 
   /// Pedidos en "Incidencia" (no la suma de incidencias: el ⚠ de cada pedido dice cuántas tiene).
   int get incidenciasAbiertas => filtradas.where((f) => f.estado == EstadoDespacho.incidencia).length;
@@ -215,7 +218,7 @@ class DespachosProvider extends ChangeNotifier {
     final fecha = DateFormat('dd/MM/yyyy');
     final result = await _exportar(
       filas: [
-        for (final f in filas)
+        for (final f in filas.where((f) => f.anulado == null))
           {
             'documento': f.documento,
             'cliente': f.cliente,

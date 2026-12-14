@@ -673,7 +673,7 @@ class _FilaPickerState extends State<_FilaPicker> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TextField(
-          decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar por nombre'),
+          decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar'),
           onChanged: (t) => setState(() => _query = t.trim()),
         ),
         const SizedBox(height: 8),

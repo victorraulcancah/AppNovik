@@ -51,7 +51,6 @@ class _AccountStatementPageState extends State<AccountStatementPage> {
       title: 'Cliente',
       subtitle: 'Busca por nombre, documento o código',
       icon: Icons.person_search_outlined,
-      hint: 'Nombre, DNI/RUC o código',
       search: provider.searchClients,
       itemOf: (c) => AppSearchItem(
         title: c.name,
@@ -347,7 +346,6 @@ class _AccountStatementPageState extends State<AccountStatementPage> {
       );
     }
     return AppSearchBar(
-      hint: 'Buscar por código o descripción',
       controller: _searchController,
       onChanged: _onSearchChanged,
     );

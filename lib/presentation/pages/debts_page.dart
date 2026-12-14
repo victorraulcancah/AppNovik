@@ -146,7 +146,6 @@ class _DebtsPageState extends State<DebtsPage> {
         Column(
           children: [
             AppSearchBar(
-              hint: 'Buscar por cliente…',
               onChanged: _onSearchChanged,
               onFilter: _openFilters,
               filterCount: filters.length,

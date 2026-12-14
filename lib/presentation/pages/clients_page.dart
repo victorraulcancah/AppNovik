@@ -327,7 +327,6 @@ class _ClientsPageState extends State<ClientsPage> {
         Column(
           children: [
             AppSearchBar(
-              hint: 'Buscar por nombre, DNI/RUC, teléfono…',
               onChanged: _onSearchChanged,
               onFilter: _openFilters,
               filterCount: _activeFilters(provider).length,

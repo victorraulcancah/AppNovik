@@ -225,6 +225,38 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('un documento anulado se ve con su aviso, sin botón y sin contar', (tester) async {
+    Map<String, dynamic> pedido(int id, String estado, {bool anulado = false}) => {
+      'sale_id': id,
+      'documento': 'V001-$id',
+      'cliente': 'CLIENTE $id',
+      'estado': estado,
+      'modalidad': 'delivery',
+      'destino': 'LIMA',
+      if (anulado) 'anulado': {'fecha': '2026-12-14T11:12:00', 'por': 'Naomi R.'},
+    };
+    await _pantalla(tester, filas: [pedido(1, 'por_preparar'), pedido(2, 'por_preparar', anulado: true)]);
+
+    expect(find.text('Anulado'), findsOneWidget);
+    expect(find.text('No iniciar preparación'), findsOneWidget);
+    expect(find.text('14/12 · 11:12 a. m.'), findsOneWidget);
+    // Solo el vigente tiene botón, ⋮ y cuenta.
+    expect(find.byTooltip('Más acciones'), findsOneWidget);
+    expect(find.text('Todos (1)'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('No iniciar preparación'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('No iniciar preparación'));
+    await tester.pumpAndSettle();
+    expect(find.text('Documento anulado'), findsOneWidget);
+    expect(find.text('14/12/26 · 11:12 a. m.'), findsOneWidget);
+    expect(find.text('Naomi R.'), findsOneWidget);
+    await tester.tap(find.text('Entendido'));
+    await tester.pumpAndSettle();
+    expect(find.text('Documento anulado'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('sin pestañas arriba: Reportes y Ajustes van en Acciones y el buscador dice solo "Buscar"', (
     tester,
   ) async {

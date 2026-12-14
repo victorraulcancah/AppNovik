@@ -291,7 +291,6 @@ class _StockPageState extends State<StockPage> {
             ),
             if (_canList) ...[
               AppSearchBar(
-                hint: 'Buscar por nombre, código…',
                 controller: _searchController,
                 onChanged: _onSearchChanged,
                 onSubmitted: _onSearchSubmitted,

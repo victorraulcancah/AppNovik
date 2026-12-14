@@ -19,6 +19,7 @@ class _Repo implements DespachoAlmacenRepository {
   final String? indicaciones;
   int paso;
   int retrocesos = 0;
+  bool anulado = false;
   _Repo(this.estado, {this.indicaciones, this.paso = 1});
 
   @override
@@ -50,6 +51,7 @@ class _Repo implements DespachoAlmacenRepository {
       'vendedor': 'GEORGE BELTRAN',
       'estado': estado,
       'paso': paso,
+      if (anulado) 'anulado': {'fecha': '2026-12-14T11:12:00', 'por': 'Naomi R.'},
       'inicio': DateTime.now().subtract(const Duration(minutes: 20)).toIso8601String(),
       'preparadoPor': 'GUSTAVO MIRANDA PUN',
       'puedePreparar': true,
@@ -117,6 +119,51 @@ void main() {
     await tester.tap(find.byTooltip('Más opciones'));
     await tester.pumpAndSettle();
     expect(find.text('Volver a preparación'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('si anulan el documento mientras se prepara, avisa y vuelve a la lista', (tester) async {
+    const look = ScreenLook(scale: 1.0, size: Size(390, 1200));
+    await prepareLook(tester, look);
+    final repo = _Repo('preparando');
+    var cambios = 0;
+    await tester.pumpWidget(
+      Provider<DespachoAlmacenRepository>.value(
+        value: repo,
+        child: lookApp(
+          look,
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => DespachoPreparacionPage(saleId: 1, documento: 'V001-7675', onCambio: () => cambios++),
+                ),
+              ),
+              child: const Text('Abrir'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Abrir'));
+    await tester.pumpAndSettle();
+    expect(find.text('Documento anulado'), findsNothing);
+
+    repo.anulado = true;
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    expect(find.text('Documento anulado'), findsOneWidget);
+    expect(find.text('No es posible continuar con la preparación de este documento.'), findsOneWidget);
+    // Ni tocando fuera ni con "atrás" se sigue con el pedido.
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(find.text('Documento anulado'), findsOneWidget);
+
+    await tester.tap(find.text('Entendido'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DespachoPreparacionPage), findsNothing);
+    expect(find.text('Abrir'), findsOneWidget);
+    expect(cambios, 1);
     expect(tester.takeException(), isNull);
   });
 

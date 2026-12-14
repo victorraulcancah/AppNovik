@@ -362,7 +362,7 @@ void _phoneScreen(WidgetTester tester) {
 
 /// El campo de búsqueda del selector de productos (no el de la pantalla de atrás).
 Finder _pickerSearchField() => find.byWidgetPredicate(
-      (w) => w is TextField && w.decoration?.hintText == 'Nombre, código, marca…',
+      (w) => w is TextField && w.decoration?.hintText == 'Buscar',
     );
 
 class _FakeClientRepository implements ClientRepository {

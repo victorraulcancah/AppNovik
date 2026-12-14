@@ -596,10 +596,10 @@ void main() {
       await tester.pumpAndSettle();
       // La misma lista de Documentos: casillas, "Buscar" y "Quitar todos", con su cartera limitada.
       expect(r.repo.searches.last, (search: '', onlyMine: true));
-      expect(find.text('Buscar'), findsOneWidget);
+      expect(find.text('Buscar'), findsNWidgets(2)); // el de la pantalla y el de la lista
       expect(find.text('Quitar todos'), findsOneWidget);
       expect(find.byType(CheckboxListTile), findsNWidgets(2));
-      await tester.enterText(find.widgetWithText(TextField, 'Buscar'), 'dis');
+      await tester.enterText(find.widgetWithText(TextField, 'Buscar').last, 'dis');
       await tester.pumpAndSettle();
       expect(find.text('ALMACENES NORTE'), findsNothing);
 

@@ -28,7 +28,8 @@ class DespachoPestanas extends StatelessWidget {
     final escala = MediaQuery.textScalerOf(context);
     final delEstado = p.delEstado;
     final filas = p.filas;
-    final bultos = filas.fold<int>(0, (suma, f) => suma + (f.bultos ?? 0));
+    final pedidos = DespachosProvider.vigentes(filas);
+    final bultos = filas.fold<int>(0, (suma, f) => suma + (f.anulado == null ? f.bultos ?? 0 : 0));
     final lugares = p.lugares;
     final agencias = p.pestana == ModalidadDespacho.agencia;
     final conLugares = agencias || p.pestana == ModalidadDespacho.delivery;
@@ -39,7 +40,7 @@ class DespachoPestanas extends StatelessWidget {
 
     Widget pestana(ModalidadDespacho? m) {
       final elegida = p.pestana == m;
-      final cuenta = m == null ? delEstado.length : delEstado.where((f) => f.modalidad == m).length;
+      final cuenta = DespachosProvider.vigentes(m == null ? delEstado : delEstado.where((f) => f.modalidad == m));
       final color = elegida ? _azul(context) : scheme.onSurfaceVariant;
       final texto = '${m?.lista ?? 'Todos'} ($cuenta)';
       return Semantics(
@@ -93,7 +94,7 @@ class DespachoPestanas extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      '${filas.length} pedido${filas.length == 1 ? '' : 's'} · ${despachoBultos(bultos)}',
+                      '$pedidos pedido${pedidos == 1 ? '' : 's'} · ${despachoBultos(bultos)}',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                         fontFeatures: const [FontFeature.tabularFigures()],
@@ -190,7 +191,12 @@ class DespachoPestanas extends StatelessWidget {
           shrinkWrap: true,
           padding: const EdgeInsets.only(bottom: 8),
           children: [
-            opcion('', agencias ? 'Todas las agencias' : 'Todos los distritos', p.dePestana.length, elegido == null),
+            opcion(
+              '',
+              agencias ? 'Todas las agencias' : 'Todos los distritos',
+              DespachosProvider.vigentes(p.dePestana),
+              elegido == null,
+            ),
             for (final e in lugares.entries) opcion(e.key, nombrePropio(e.key), e.value, e.key == elegido),
           ],
         );

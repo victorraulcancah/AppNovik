@@ -13,7 +13,6 @@ Future<void> _open(WidgetTester tester) async {
         onPressed: () => showAppSearchSheet<String>(
           context,
           title: 'Producto',
-          hint: 'Nombre…',
           search: (q) async => Either.right(['$q uno', '$q dos']),
           itemOf: (s) => AppSearchItem(title: s),
           onSelect: (_) => null,
@@ -83,7 +82,6 @@ void main() {
           onPressed: () => showAppSearchSheet<String>(
             context,
             title: 'Producto',
-            hint: 'Nombre…',
             search: (q) async => Either.right([largo]),
             itemOf: (s) => AppSearchItem(
               title: s,

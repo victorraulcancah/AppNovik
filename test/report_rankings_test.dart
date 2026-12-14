@@ -1527,7 +1527,7 @@ void main() {
     testWidgets('el buscador también busca por código de producto: ofrece los productos y al elegir uno filtra el reporte', (tester) async {
       final repo = await pump(tester);
       await choose(tester, 'Vendedor');
-      expect(find.widgetWithText(TextField, 'Buscar por nombre o código de producto'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Buscar'), findsOneWidget);
 
       // Una letra no busca; con dos o más, tras una pausa, se ofrecen los códigos que coinciden.
       await tester.enterText(find.byType(SearchBar), 'e');
@@ -1569,7 +1569,7 @@ void main() {
 
       await tester.tap(find.widgetWithText(AppPickerField, 'Código de producto'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.widgetWithText(TextField, 'Buscar por código de producto'), 'evo');
+      await tester.enterText(find.widgetWithText(TextField, 'Buscar').last, 'evo');
       await tester.pump(const Duration(milliseconds: 700));
       await tester.pumpAndSettle();
       expect(repo.codeSearches, contains('evo'));

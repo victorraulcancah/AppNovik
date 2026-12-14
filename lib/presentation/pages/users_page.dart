@@ -218,7 +218,6 @@ class _UsersPageState extends State<UsersPage> {
         Column(
           children: [
             AppSearchBar(
-              hint: 'Buscar por usuario, nombre, rol, correo…',
               onChanged: _onSearchChanged,
               onFilter: _openFilters,
               filterCount: _activeFilters(provider).length,

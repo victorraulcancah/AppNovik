@@ -1,5 +1,6 @@
 import '../../domain/entities/despacho_almacen_entity.dart';
 import '../../domain/entities/despacho_entity.dart';
+import 'despacho_model.dart' show anulacionFromJson;
 
 // Lectura defensiva del JSON de `GestionDespachosController` (preparación, embalaje y su historial): los números
 // pueden llegar como texto, los textos vacíos cuentan como nulos y una lista o un objeto que falta no rompe la pantalla.
@@ -88,6 +89,7 @@ DespachoPreparacion despachoPreparacionFromJson(Map<String, dynamic> j, {require
     incidenciasAbiertas: _int(j['incidenciasAbiertas']) ?? 0,
     codigo: _text(j['codigo']),
     esChofer: _bool(j['esChofer']),
+    anulado: anulacionFromJson(j['anulado']),
   );
 }
 

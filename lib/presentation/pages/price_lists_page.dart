@@ -200,7 +200,6 @@ class _PriceListsPageState extends State<PriceListsPage> {
         Column(
           children: [
             AppSearchBar(
-              hint: 'Búsqueda por nombre…',
               voice: false,
               controller: _searchController,
               onChanged: _onSearchChanged,

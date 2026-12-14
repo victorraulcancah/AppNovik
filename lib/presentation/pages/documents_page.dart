@@ -278,7 +278,6 @@ class _DocumentsPageState extends State<DocumentsPage> {
         Column(
           children: [
             AppSearchBar(
-              hint: 'Buscar por número de documento',
               // Los números de documento se escriben: sin micrófono en Documentos.
               voice: false,
               onChanged: _onSearchChanged,

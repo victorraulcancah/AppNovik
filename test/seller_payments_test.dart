@@ -1885,7 +1885,7 @@ void main() {
       expect(disabled.onPressed, isNull);
       expect(find.text('El cliente no tiene deuda en soles: el monto ingresado se guardará como anticipo.'), findsOneWidget);
 
-      await tester.tap(find.text('Buscar cliente'));
+      await tester.tap(find.widgetWithText(AppPickerField, 'Buscar'));
       await tester.pumpAndSettle();
       expect(r.repo.clientCalls.last, isFalse);
       await tester.tap(find.text('DISTRIBUIDORA SUR'));
@@ -1933,7 +1933,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Realizar pago'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Buscar cliente'));
+      await tester.tap(find.widgetWithText(AppPickerField, 'Buscar'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('ALMACENES NORTE'));
       await tester.pumpAndSettle();
@@ -1953,7 +1953,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Realizar pago'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Buscar cliente'));
+      await tester.tap(find.widgetWithText(AppPickerField, 'Buscar'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('DISTRIBUIDORA SUR'));
       await tester.pumpAndSettle();

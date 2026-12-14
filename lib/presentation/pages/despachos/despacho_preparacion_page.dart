@@ -71,6 +71,10 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
   /// Refresca los minutos de preparación.
   Timer? _reloj;
 
+  /// El servidor no avisa solo: mientras el pedido está abierto se revisa cada tanto si anularon el documento.
+  Timer? _vigia;
+  bool _avisado = false;
+
   @override
   void initState() {
     super.initState();
@@ -78,11 +82,34 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
     _reloj = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted && _data?.inicio != null && _data?.fin == null) setState(() {});
     });
+    _vigia = Timer.periodic(const Duration(seconds: 10), (_) => _revisarAnulado());
     _cargar();
+  }
+
+  Future<void> _revisarAnulado() async {
+    final d = _data;
+    if (!mounted || _avisado || d == null || d.estado == EstadoDespacho.entregado) return;
+    final r = await _repo.getPreparacion(widget.saleId);
+    if (mounted && !r.isLeft && r.right.anulado != null) await _anulado(r.right);
+  }
+
+  /// Aviso y de vuelta a la lista (PDF del cliente del 14/12), cerrando lo que hubiera abierto encima.
+  Future<void> _anulado(DespachoPreparacion d) async {
+    if (_avisado) return;
+    _avisado = true;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final ruta = ModalRoute.of(context);
+    final navigator = Navigator.of(context);
+    await showDocumentoAnulado(context, documento: d.documento, anulacion: d.anulado!, estado: d.estado);
+    widget.onCambio();
+    if (ruta == null || !ruta.isActive) return;
+    navigator.popUntil((r) => r == ruta);
+    navigator.pop();
   }
 
   @override
   void dispose() {
+    _vigia?.cancel();
     _reloj?.cancel();
     super.dispose();
   }
@@ -102,6 +129,7 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
         if (_abierto != null && !r.right.productos.any((p) => p.productSaleId == _abierto)) _abierto = null;
       }
     });
+    if (!r.isLeft && r.right.anulado != null) await _anulado(r.right);
   }
 
   void _aviso(String mensaje) => ScaffoldMessenger.of(context)
@@ -545,7 +573,7 @@ class _ListaState extends State<_Lista> with WidgetsBindingObserver {
                 onFieldSubmitted: (_) => _foco.unfocus(),
                 decoration: InputDecoration(
                   isDense: true,
-                  hintText: 'Código, categoría o marca',
+                  hintText: 'Buscar',
                   prefixIcon: const Icon(Icons.search),
                   suffixIcon: IconButton(
                     tooltip: 'Cerrar buscador',

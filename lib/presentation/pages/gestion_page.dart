@@ -147,7 +147,6 @@ class _GestionPageState extends State<GestionPage> {
       children: [
         header,
         AppSearchBar(
-          hint: 'Buscar cliente por nombre, documento o código',
           controller: _searchController,
           onChanged: _onSearchChanged,
           voice: false,

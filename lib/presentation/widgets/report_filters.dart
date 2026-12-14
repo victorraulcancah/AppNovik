@@ -306,7 +306,6 @@ class _FiltersBody extends StatelessWidget {
                       title: 'Código de producto',
                       subtitle: 'Solo se cuenta lo vendido de ese producto',
                       icon: Icons.qr_code_2,
-                      hint: 'Buscar por código de producto',
                       emptyHint: 'Escribe el código para buscar',
                       search: reports.searchProductCodes,
                       itemOf: (p) => AppSearchItem(

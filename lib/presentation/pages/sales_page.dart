@@ -57,7 +57,6 @@ class _SalesPageState extends State<SalesPage> {
       title: 'Cliente',
       subtitle: 'Busca por nombre, documento o código',
       icon: Icons.person_search_outlined,
-      hint: 'Nombre, DNI/RUC o código',
       search: sales.searchClients,
       itemOf: (c) => AppSearchItem(
         title: c.name,

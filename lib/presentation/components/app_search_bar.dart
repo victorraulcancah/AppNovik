@@ -7,7 +7,6 @@ import 'barcode_scanner_icon.dart';
 /// Campo de búsqueda Material 3 para listas, con botón de filtros opcional a la
 /// derecha. [filterActive] marca el botón cuando hay filtros aplicados.
 class AppSearchBar extends StatelessWidget {
-  final String hint;
   final TextEditingController? controller;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
@@ -30,7 +29,6 @@ class AppSearchBar extends StatelessWidget {
 
   const AppSearchBar({
     super.key,
-    this.hint = 'Buscar',
     this.controller,
     this.onChanged,
     this.onSubmitted,
@@ -51,7 +49,8 @@ class AppSearchBar extends StatelessWidget {
           Expanded(
             child: SearchBar(
               controller: controller,
-              hintText: hint,
+              // Pedido del cliente (14/12): el buscador solo dice "Buscar", sin más palabras.
+              hintText: 'Buscar',
               elevation: const WidgetStatePropertyAll(0),
               leading: const Icon(Icons.search),
               padding: const WidgetStatePropertyAll(

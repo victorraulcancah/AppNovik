@@ -23,7 +23,6 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: AppSearchBar(
-          hint: 'Buscar por nombre, código…',
           onScanned: withScanner ? scanned.add : null,
         ),
       ),

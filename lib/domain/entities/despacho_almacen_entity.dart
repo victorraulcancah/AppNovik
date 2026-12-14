@@ -84,7 +84,11 @@ class DespachoPreparacion {
   /// Solo chofer: puede reportar la incidencia de un pedido En camino.
   final bool esChofer;
 
+  /// El documento se anuló: no se sigue con él.
+  final AnulacionDocumento? anulado;
+
   const DespachoPreparacion({
+    this.anulado,
     this.codigo,
     this.esChofer = false,
     this.indicaciones,

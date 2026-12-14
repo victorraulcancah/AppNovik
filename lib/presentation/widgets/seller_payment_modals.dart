@@ -325,7 +325,7 @@ class _CreateBody extends StatelessWidget {
           children: [
             AppPickerField(
               label: 'Cliente',
-              value: draft.loadingClients ? 'Cargando…' : (draft.client?.name ?? 'Buscar cliente'),
+              value: draft.loadingClients ? 'Cargando…' : (draft.client?.name ?? 'Buscar'),
               icon: Icons.person_outline,
               onTap: () => _pickClient(context),
               onClear: draft.client == null

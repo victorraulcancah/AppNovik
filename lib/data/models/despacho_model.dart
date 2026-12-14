@@ -44,6 +44,12 @@ RutaDespacho? _ruta(dynamic v) {
   );
 }
 
+/// `anulado: {fecha, por}`; null en los documentos vigentes.
+AnulacionDocumento? anulacionFromJson(dynamic v) {
+  final j = _map(v);
+  return j == null ? null : AnulacionDocumento(fecha: _date(j['fecha']), por: _text(j['por']));
+}
+
 FilaDespacho filaDespachoFromJson(Map<String, dynamic> j) {
   final avance = _map(j['avance']);
   return FilaDespacho(
@@ -72,6 +78,7 @@ FilaDespacho filaDespachoFromJson(Map<String, dynamic> j) {
     devuelto: _text(j['devuelto']),
     incidencias: _int(j['incidencias']) ?? 0,
     etapa: _text(j['etapa']) == null ? null : EstadoDespacho.fromKey(_text(j['etapa'])),
+    anulado: anulacionFromJson(j['anulado']),
   );
 }
 

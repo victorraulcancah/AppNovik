@@ -43,7 +43,6 @@ Future<void> showAppSearchSheet<T>(
   required String title,
   String? subtitle,
   IconData icon = Icons.search,
-  required String hint,
   required Future<Either<Failure, List<T>>> Function(String query) search,
   required AppSearchItem Function(T item) itemOf,
   required String? Function(T item) onSelect,
@@ -62,7 +61,6 @@ Future<void> showAppSearchSheet<T>(
     // Alto fijo: la ventana no se mueve ni cambia de tamaño al escribir o llegar los resultados.
     fixedHeight: true,
     child: _SearchBody<T>(
-      hint: hint,
       emptyHint: emptyHint,
       search: search,
       itemOf: itemOf,
@@ -74,7 +72,6 @@ Future<void> showAppSearchSheet<T>(
 }
 
 class _SearchBody<T> extends StatefulWidget {
-  final String hint;
   final String emptyHint;
   final Future<Either<Failure, List<T>>> Function(String query) search;
   final AppSearchItem Function(T item) itemOf;
@@ -83,7 +80,6 @@ class _SearchBody<T> extends StatefulWidget {
   final Listenable? refresh;
 
   const _SearchBody({
-    required this.hint,
     required this.emptyHint,
     required this.search,
     required this.itemOf,
@@ -199,7 +195,7 @@ class _SearchBodyState<T> extends State<_SearchBody<T>> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SearchField(hint: widget.hint, onChanged: _onChanged),
+        _SearchField(onChanged: _onChanged),
         if (_notice != null) ...[
           const SizedBox(height: 8),
           ErrorBanner(message: _notice!),
@@ -276,15 +272,14 @@ class _SearchBodyState<T> extends State<_SearchBody<T>> {
 
 /// Campo de búsqueda del selector, ya enfocado para escribir de inmediato.
 class _SearchField extends StatelessWidget {
-  final String hint;
   final ValueChanged<String> onChanged;
 
-  const _SearchField({required this.hint, required this.onChanged});
+  const _SearchField({required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
     return SearchBar(
-      hintText: hint,
+      hintText: 'Buscar',
       autoFocus: true,
       elevation: const WidgetStatePropertyAll(0),
       leading: const Icon(Icons.search),

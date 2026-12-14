@@ -96,6 +96,14 @@ class AvancePreparacion {
 }
 
 /// Un pedido de la lista (una fila de la tabla de la web).
+/// Cuándo y quién anuló el documento de un pedido (PDF del cliente del 14/12).
+class AnulacionDocumento {
+  final DateTime? fecha;
+  final String? por;
+
+  const AnulacionDocumento({required this.fecha, required this.por});
+}
+
 class FilaDespacho {
   final int saleId;
 
@@ -141,6 +149,9 @@ class FilaDespacho {
   /// Del que está en "Incidencia": la etapa en la que se registró (a donde vuelve al resolverla).
   final EstadoDespacho? etapa;
 
+  /// Documento anulado hoy (`null`: vigente). Se ve en su estado, con aviso y sin contar.
+  final AnulacionDocumento? anulado;
+
   const FilaDespacho({
     required this.saleId,
     required this.documento,
@@ -162,6 +173,7 @@ class FilaDespacho {
     required this.devuelto,
     required this.incidencias,
     this.etapa,
+    this.anulado,
     this.peso,
     this.agenciaNombre,
     this.agenciaDestino,
