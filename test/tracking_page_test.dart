@@ -109,10 +109,16 @@ void main() {
       expect(find.textContaining('VENTA ACUMULADA'), findsOneWidget);
       expect(find.text('Resultados por mes'), findsOneWidget);
       expect(find.text('Total'), findsOneWidget);
+      // La tercera columna es lo acumulado mes a mes (enero + febrero en la segunda fila).
+      expect(find.text('1,590,979'), findsOneWidget);
+      // Las opciones de la gráfica en una sola línea, aun con letra grande.
+      final alto = tester.getSize(find.text('Mensual')).height;
+      expect(tester.getSize(find.text('Vs. promedio')).height, alto);
 
       // Las tres vistas de la gráfica.
       for (final vista in ['Mensual', 'Acumulado', 'Vs. promedio']) {
-        await tester.tap(find.text(vista));
+        // "Acumulado" también es el título de una columna de la tabla, que va más abajo.
+        await tester.tap(find.text(vista).first);
         await tester.pumpAndSettle();
       }
       await expectLooksRight(tester, look, contrast: false);

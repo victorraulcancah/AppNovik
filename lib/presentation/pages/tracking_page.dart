@@ -427,11 +427,21 @@ class _TrackingPageState extends State<TrackingPage> {
           const SizedBox(height: 10),
           SegmentedButton<_Vista>(
             showSelectedIcon: false,
-            style: const ButtonStyle(visualDensity: VisualDensity.compact),
-            segments: const [
-              ButtonSegment(value: _Vista.mensual, label: Text('Mensual')),
-              ButtonSegment(value: _Vista.acumulado, label: Text('Acumulado')),
-              ButtonSegment(value: _Vista.promedio, label: Text('Vs. promedio')),
+            style: const ButtonStyle(
+              visualDensity: VisualDensity.compact,
+              padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 6)),
+            ),
+            // Pedido del cliente: cada opción en una sola línea; con letra grande se achica en vez de partirse.
+            segments: [
+              for (final (vista, texto) in const [
+                (_Vista.mensual, 'Mensual'),
+                (_Vista.acumulado, 'Acumulado'),
+                (_Vista.promedio, 'Vs. promedio'),
+              ])
+                ButtonSegment(
+                  value: vista,
+                  label: FittedBox(fit: BoxFit.scaleDown, child: Text(texto, maxLines: 1, softWrap: false)),
+                ),
             ],
             selected: {_vista},
             onSelectionChanged: (s) => setState(() => _vista = s.first),
@@ -534,7 +544,7 @@ class _TrackingPageState extends State<TrackingPage> {
           fila([
             Text('Mes', style: encabezado),
             Text('Ventas', style: encabezado),
-            Text('Promedio mensual', style: encabezado),
+            Text('Acumulado', style: encabezado),
           ]),
           for (var i = 0; i <= d.ultimoMes; i++)
             fila([
@@ -543,13 +553,15 @@ class _TrackingPageState extends State<TrackingPage> {
                 style: d.enCurso && i == d.ultimoMes ? normal?.copyWith(color: _azul, fontWeight: FontWeight.w600) : normal,
               ),
               Text(_cifra(d.meses[i]), style: normal?.copyWith(fontWeight: FontWeight.w600)),
-              Text(_cifra(d.promedio), style: normal),
+              // Lo vendido de enero a ese mes.
+              Text(_cifra(d.meses.take(i + 1).fold(0.0, (a, b) => a + b)), style: normal),
             ]),
           fila(
             [
               Text('Total', style: negrita),
               Text(_cifra(d.acumulado), style: negrita),
-              Text(_cifra(d.promedio), style: negrita),
+              // El acumulado de diciembre ya es el total: no se repite.
+              const SizedBox.shrink(),
             ],
             linea: false,
           ),
