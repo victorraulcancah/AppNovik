@@ -716,9 +716,9 @@ class _DespachoCard extends StatelessWidget {
     final destinos = <(IconData, String)>[
       if (f.modalidad == ModalidadDespacho.agencia && f.agenciaNombre != null) ...[
         (f.modalidad!.icono, nombrePropio(f.agenciaNombre!)),
-        if (f.agenciaDestino != null) (Icons.adjust, nombrePropio(f.agenciaDestino!)),
+        if (f.agenciaDestino != null) (Icons.location_on_outlined, nombrePropio(f.agenciaDestino!)),
       ] else if (f.modalidad == ModalidadDespacho.delivery && f.destino != null)
-        (Icons.adjust, nombrePropio(f.destino!)),
+        (Icons.location_on_outlined, nombrePropio(f.destino!)),
     ];
     final modalidad = [
       if (f.modalidad != null) f.modalidad!.lista,

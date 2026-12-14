@@ -1,4 +1,5 @@
 import 'package:app_novik/domain/entities/despacho_almacen_entity.dart';
+import 'package:app_novik/presentation/components/components.dart';
 import 'package:app_novik/presentation/pages/despachos/despacho_verificacion_view.dart';
 import 'package:app_novik/theme/app_theme.dart';
 import 'package:flutter/material.dart';
@@ -103,6 +104,34 @@ void main() {
         expect(boton.onPressed, isNull);
       }
     }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('lo leído con la cámara no abre el teclado; escrito a mano, el cursor sigue', (tester) async {
+    await _pantalla(tester);
+    final serie = find.byKey(const Key('numero-serie'));
+    final camaras = find.byType(BarcodeScanButton);
+
+    // El cursor estaba en la serie al abrir la cámara.
+    await tester.tap(serie);
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isTrue);
+    tester.widget<BarcodeScanButton>(camaras.last).onScanned('SH0820261548');
+    await tester.pump();
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(find.text('SH0820261548'), findsOneWidget);
+
+    // El código del producto leído con la cámara tampoco lo abre.
+    tester.widget<BarcodeScanButton>(camaras.first).onScanned('123456');
+    await tester.pump();
+    expect(find.text('Coincide'), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    // A mano (o con pistola lectora) queda listo para la siguiente.
+    await tester.enterText(serie, 'SN-2');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(find.text('SN-2'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

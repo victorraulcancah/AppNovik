@@ -71,14 +71,18 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
     super.dispose();
   }
 
-  void _alCambiarCodigo() {
+  void _alCambiarCodigo({bool teclado = true}) {
     setState(() {});
     if (_codigoOk) {
       HapticFeedback.mediumImpact();
       // Como en la web: con el código bueno se sigue con las series.
-      if (_series.length < _total) _serieFoco.requestFocus();
+      if (teclado && _series.length < _total) _serieFoco.requestFocus();
     }
   }
+
+  /// Lo leído con la cámara no abre el teclado (video del cliente del 12/12): tapaba la lista y no se veía el código
+  /// que se acababa de escanear. Al volver de la cámara el campo que tenía el cursor lo recupera, así que se le quita.
+  void _sinTeclado() => FocusManager.instance.primaryFocus?.unfocus();
 
   void _agregarSerie([String? leida]) {
     final s = (leida ?? _serie.text).trim();
@@ -95,7 +99,8 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
         HapticFeedback.selectionClick();
       }
     });
-    if (_series.length < _total) _serieFoco.requestFocus();
+    // Escrita a mano o con pistola lectora, el cursor sigue en el campo para la siguiente.
+    if (leida == null && _series.length < _total) _serieFoco.requestFocus();
   }
 
   Future<void> _guardar({required bool confirmar}) async {
@@ -380,8 +385,9 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
             ),
           ),
           _escanear(context, (code) {
+            _sinTeclado();
             _codigo.text = code.trim();
-            _alCambiarCodigo();
+            _alCambiarCodigo(teclado: false);
           }),
         ],
       ),
@@ -430,7 +436,10 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
             ),
             onPressed: !widget.editable || completas || _guardando ? null : _agregarSerie,
           ),
-          _escanear(context, completas ? (_) {} : _agregarSerie),
+          _escanear(context, (code) {
+            _sinTeclado();
+            if (!completas) _agregarSerie(code);
+          }),
         ],
       ),
       const SizedBox(height: 14),

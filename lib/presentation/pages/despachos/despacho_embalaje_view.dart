@@ -888,7 +888,7 @@ class _DatosDelVendedor extends StatelessWidget {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.adjust, size: 16, color: scheme.onSurfaceVariant),
+          Icon(Icons.location_on_outlined, size: 16, color: scheme.onSurfaceVariant),
           const SizedBox(width: 8),
           Expanded(
             child: Column(

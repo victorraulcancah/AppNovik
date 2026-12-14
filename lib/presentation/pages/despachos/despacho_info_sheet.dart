@@ -897,7 +897,7 @@ class _DespachoInfoBodyState extends State<_DespachoInfoBody> {
         ],
 
         if (b.conDireccion) ...[
-          const _Titulo('Dirección de entrega', icono: Icons.adjust),
+          const _Titulo('Dirección de entrega', icono: Icons.location_on_outlined),
           // Departamento, provincia y distrito, como en la web, también en Delivery (video del cliente del 11/12: antes
           // salía solo el distrito, con todos juntos).
           DespachoUbigeoPicker(
