@@ -58,6 +58,7 @@ class DespachosPage extends StatefulWidget {
 class _DespachosPageState extends State<DespachosPage> {
   final _search = TextEditingController();
   Timer? _debounce;
+  Timer? _teclado;
 
   @override
   void initState() {
@@ -66,26 +67,41 @@ class _DespachosPageState extends State<DespachosPage> {
       if (!mounted) return;
       final provider = context.read<DespachosProvider>();
       _search.text = provider.buscar;
-      provider.ensureLoaded();
+      provider.alEntrar();
     });
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
+    _teclado?.cancel();
     _search.dispose();
     super.dispose();
   }
 
   void _onSearchChanged(String text) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 400), () {
-      if (mounted) context.read<DespachosProvider>().setBuscar(text);
+    _teclado?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 400), () async {
+      if (!mounted) return;
+      final provider = context.read<DespachosProvider>();
+      await provider.setBuscar(text);
+      if (!mounted || _search.text != text || text.trim().isEmpty) return;
+      // Con resultados, el teclado se baja para verlos (video del cliente del 13/12), pero solo si se dejó de
+      // escribir: así no se cierra a media palabra.
+      _teclado = Timer(const Duration(milliseconds: 700), () {
+        if (mounted && _search.text == text && provider.filtradas.isNotEmpty) _bajarTeclado();
+      });
     });
   }
 
+  void _bajarTeclado() => FocusManager.instance.primaryFocus?.unfocus();
+
   void _onScanned(String code) {
     _debounce?.cancel();
+    _teclado?.cancel();
+    // Lo leído con la cámara no necesita teclado.
+    _bajarTeclado();
     _search.text = code;
     context.read<DespachosProvider>().setBuscar(code);
   }

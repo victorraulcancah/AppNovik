@@ -29,7 +29,6 @@ class DespachosProvider extends ChangeNotifier {
   int? _companyId;
   int? _userId;
   int _request = 0;
-  bool _loaded = false;
 
   ListaDespachos? data;
   bool loading = false;
@@ -59,7 +58,6 @@ class DespachosProvider extends ChangeNotifier {
     _companyId = companyId;
     _userId = userId;
     _request++;
-    _loaded = false;
     data = null;
     loading = false;
     error = null;
@@ -79,8 +77,10 @@ class DespachosProvider extends ChangeNotifier {
     return false;
   }
 
-  Future<void> ensureLoaded() async {
-    if (_companyId != null && !_loaded && !loading) await refresh();
+  /// Cada vez que se entra al módulo se vuelve a pedir la lista (video del cliente del 13/12: la venta recién
+  /// registrada no aparecía hasta deslizar). Lo que ya se veía queda mientras llega lo nuevo.
+  Future<void> alEntrar() async {
+    if (_companyId != null) await refresh();
   }
 
   Future<void> refresh() async {
@@ -91,7 +91,6 @@ class DespachosProvider extends ChangeNotifier {
     final result = await _getDespachos(buscar: buscar, desde: filtros.fechas?.start, hasta: filtros.fechas?.end);
     if (request != _request) return;
     loading = false;
-    _loaded = true;
     if (result.isLeft) {
       if (!_isExpired(result.left)) error = result.left.message;
     } else {

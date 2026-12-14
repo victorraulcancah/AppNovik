@@ -46,6 +46,9 @@ class _Repo implements DespachoRepository {
 
   /// Las ventas cuyo documento se pidió.
   final pedidos = <int>[];
+
+  /// Lo que se buscó cada vez que se pidió la lista.
+  final consultas = <String>[];
   @override
   Future<Either<Failure, DocumentEntity>> getDocumento({required int saleId}) async {
     pedidos.add(saleId);
@@ -53,8 +56,10 @@ class _Repo implements DespachoRepository {
   }
 
   @override
-  Future<Either<Failure, ListaDespachos>> getLista({required String buscar, DateTime? desde, DateTime? hasta}) async =>
-      Either.right(lista);
+  Future<Either<Failure, ListaDespachos>> getLista({required String buscar, DateTime? desde, DateTime? hasta}) async {
+    consultas.add(buscar);
+    return Either.right(lista);
+  }
   @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
@@ -136,11 +141,13 @@ Future<_Repo> _pantalla(
     getDespachosUseCase: GetDespachosUseCase(repository: repo),
     exportDespachosUseCase: ExportDespachosUseCase(repository: repo),
   );
+  final auth = _auth(rol);
+  provider.syncSession(auth.session);
   await provider.refresh();
   await tester.pumpWidget(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider<AuthProvider>.value(value: _auth(rol)),
+        ChangeNotifierProvider<AuthProvider>.value(value: auth),
         ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider(storage: _Theme())),
         ChangeNotifierProvider<DespachosProvider>.value(value: provider),
         Provider<DespachoAgenciaRepository>.value(value: _Agencias()),
@@ -155,6 +162,41 @@ Future<_Repo> _pantalla(
 }
 
 void main() {
+  testWidgets('al entrar se vuelve a pedir la lista aunque ya estuviera cargada', (tester) async {
+    // La ayuda del test ya la carga una vez antes de abrir la pantalla.
+    final repo = await _pantalla(tester);
+    expect(repo.consultas, ['', '']);
+  });
+
+  testWidgets('al encontrar resultados el teclado se baja, cuando ya se dejó de escribir', (tester) async {
+    final repo = await _pantalla(tester);
+    final campo = find.byType(TextField);
+    await tester.tap(campo);
+    await tester.enterText(campo, 'clie');
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(repo.consultas.last, 'clie');
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    // Sigue escribiendo: todavía no se cierra.
+    await tester.enterText(campo, 'clien');
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('sin resultados el teclado se queda', (tester) async {
+    await _pantalla(tester, pedidos: 0);
+    final campo = find.byType(TextField);
+    await tester.tap(campo);
+    await tester.enterText(campo, 'zzz');
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(seconds: 2));
+    expect(tester.testTextInput.isVisible, isTrue);
+  });
+
   testWidgets('sin pestañas arriba: Reportes y Ajustes van en Acciones y el buscador dice solo "Buscar"', (
     tester,
   ) async {
