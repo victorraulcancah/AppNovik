@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../components/components.dart';
+import '../components/icono_lineal.dart';
 import '../../core/constants/app_constants.dart';
 import '../../domain/entities/session_context_entity.dart';
 import '../providers/auth_provider.dart';
@@ -69,6 +70,26 @@ class _AppModulo {
 
 /// Módulos ya construidos que no se muestran por ahora (para mostrarlos, quitar su slug de acá).
 const _ocultos = <String>{};
+
+/// El icono de línea de cada módulo en "Más" (muestra del cliente). La barra inferior sigue con los de siempre.
+const _lineales = <String, IconoLineal>{
+  'inicio': IconoLineal.inicio,
+  'ventas': IconoLineal.ventas,
+  'reportes': IconoLineal.reportes,
+  'stock': IconoLineal.stock,
+  'agregar-stock': IconoLineal.agregarStock,
+  'actualizar-stock': IconoLineal.actualizarStock,
+  'documentos': IconoLineal.documentos,
+  'productos': IconoLineal.productos,
+  'clientes': IconoLineal.clientes,
+  'gestion': IconoLineal.gestion,
+  'pagos': IconoLineal.deudas,
+  'estado-de-cuenta': IconoLineal.estadoDeCuenta,
+  'usuarios': IconoLineal.usuarios,
+  'pagos-vendedores': IconoLineal.pagosVendedores,
+  'lista-de-precios': IconoLineal.listaDePrecios,
+  'gestion-despachos': IconoLineal.despachos,
+};
 
 const _catalogo = [
   _AppModulo('inicio', 'Inicio', Icons.home_outlined, Icons.home, siempre: true),
@@ -303,7 +324,10 @@ class _MasModulos extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    // El azul de la muestra del cliente (14/12); más claro en modo oscuro.
+    final azul = theme.brightness == Brightness.dark ? const Color(0xFF60A5FA) : const Color(0xFF2563EB);
     return Column(
       children: [
         const AppPageHeader(
@@ -314,11 +338,12 @@ class _MasModulos extends StatelessWidget {
         Expanded(
           child: GridView.builder(
             padding: const EdgeInsets.all(16),
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
               maxCrossAxisExtent: 220,
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
-              childAspectRatio: 1.15,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              // Tarjetas bajas, como en la muestra; crecen con la letra grande.
+              mainAxisExtent: 56 + MediaQuery.textScalerOf(context).scale(20),
             ),
             itemCount: modulos.length,
             itemBuilder: (context, i) {
@@ -331,45 +356,31 @@ class _MasModulos extends StatelessWidget {
                   scale: 0.96,
                   child: Material(
                     color: activo
-                        ? scheme.primary.withValues(alpha: 0.08)
+                        ? azul.withValues(alpha: 0.08)
                         : scheme.surfaceContainerLowest,
                     clipBehavior: Clip.antiAlias,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(12),
                       side: BorderSide(
-                        color: activo ? scheme.primary : scheme.outlineVariant,
+                        color: activo ? azul : scheme.outlineVariant,
                       ),
                     ),
                     child: InkWell(
                       onTap: () => onSelect(m),
                       child: Padding(
-                        padding: const EdgeInsets.all(12),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Container(
-                              width: 52,
-                              height: 52,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: scheme.primary.withValues(
-                                  alpha: activo ? 0.18 : 0.10,
-                                ),
-                              ),
-                              child: Icon(
-                                activo ? m.iconoActivo : m.icono,
-                                size: 26,
-                                color: scheme.primary,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
+                            IconoDeLinea(_lineales[m.slug]!, color: azul),
+                            const SizedBox(height: 8),
                             Text(
                               m.titulo,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               textAlign: TextAlign.center,
                               style: const TextStyle(
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
                           ],

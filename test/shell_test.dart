@@ -8,6 +8,7 @@ import 'package:app_novik/domain/entities/session_context_entity.dart';
 import 'package:app_novik/domain/entities/user_entity.dart';
 import 'package:app_novik/domain/repositories/auth_repository.dart';
 import 'package:app_novik/domain/usecases/auth_usecases.dart';
+import 'package:app_novik/presentation/components/icono_lineal.dart';
 import 'package:app_novik/presentation/pages/main_shell_page.dart';
 import 'package:app_novik/presentation/providers/auth_provider.dart';
 import 'package:app_novik/presentation/providers/shell_navigation.dart';
@@ -134,7 +135,10 @@ void main() {
 
     // Los módulos restantes salen como cuadrícula de íconos.
     expect(find.byType(GridView), findsOneWidget);
-    expect(find.byIcon(Icons.description_outlined), findsOneWidget);
+    expect(
+      find.byWidgetPredicate((w) => w is IconoDeLinea && w.icono == IconoLineal.documentos),
+      findsOneWidget,
+    );
     expect(find.text('Documentos'), findsOneWidget);
     expect(find.text('Productos'), findsOneWidget);
     expect(find.text('Clientes'), findsOneWidget);

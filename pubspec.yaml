@@ -48,6 +48,8 @@ dependencies:
   url_launcher: ^6.3.2
   image_picker: ^1.2.4
   image: ^4.13.1
+  # Para leer los trazos SVG de los iconos del menú (ya venía con `pdf`).
+  path_parsing: ^1.1.0
 
 dev_dependencies:
   flutter_test:
