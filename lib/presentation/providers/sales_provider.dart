@@ -789,7 +789,8 @@ class SalesProvider extends ChangeNotifier {
 
   /// Problema de una línea con el almacén y precio actuales (para marcarla en pantalla).
   String? lineProblem(SaleLineEntity line) {
-    if (line.precio <= 0) return 'Sin precio. Escríbelo para poder vender';
+    // A S/ 0 sí se vende (regalos, merchandising), como en la web.
+    if (line.precio < 0) return 'El precio no puede ser negativo';
     final warehouse = warehouseId;
     final max = warehouse == null ? null : line.product.maximoEn(warehouse);
     if (max != null && line.cantidad > max) {

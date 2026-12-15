@@ -85,9 +85,8 @@ class CreateSaleUseCase {
         if ((line.conceptoLibre ?? '').trim().isEmpty) return 'Escribe la descripción del ítem libre';
       }
       if (line.cantidad < 1) return '"$name": la cantidad mínima es 1';
-      if (line.precio <= 0) {
-        return '"$name" no tiene precio. Escríbelo antes de ${isQuote ? 'cotizar' : 'vender'}';
-      }
+      // Se puede vender a S/ 0 (regalos, merchandising), como en la web; solo un precio negativo no.
+      if (line.precio < 0) return '"$name": el precio no puede ser negativo';
       final max = line.product.maximoEn(form.warehouseId!);
       if (revisaStock && max != null && line.cantidad > max) {
         return 'No hay stock suficiente de "$name" (disponible: ${formatQuantity(max)})';
