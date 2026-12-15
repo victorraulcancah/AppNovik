@@ -257,6 +257,88 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('el anulado también se ve al tocar la tarjeta de su etapa, aunque diga "—"', (tester) async {
+    await _pantalla(
+      tester,
+      filas: [
+        {
+          'sale_id': 1,
+          'documento': 'V001-1',
+          'cliente': 'CLIENTE 1',
+          'estado': 'preparando',
+          'anulado': {'fecha': '2026-12-14T13:32:00', 'por': 'Gustavo M.'},
+        },
+        {'sale_id': 2, 'documento': 'V001-2', 'cliente': 'CLIENTE 2', 'estado': 'entregado'},
+      ],
+    );
+    expect(find.text('Todos (1)'), findsOneWidget);
+
+    await tester.tap(find.text('Preparando').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Preparando (0)'), findsOneWidget);
+    expect(find.text('Anulado'), findsOneWidget);
+    expect(find.text('Detener preparación'), findsOneWidget);
+    expect(find.text('V001-2'), findsNothing);
+  });
+
+  testWidgets('con el filtro Anulados solo se ven los anulados y las tarjetas dicen en qué etapa quedaron', (
+    tester,
+  ) async {
+    await _pantalla(
+      tester,
+      filas: [
+        {
+          'sale_id': 1,
+          'documento': 'V001-1',
+          'cliente': 'CLIENTE 1',
+          'estado': 'preparando',
+          'anulado': {'fecha': '2026-12-14T13:32:00', 'por': 'Gustavo M.'},
+        },
+        {'sale_id': 2, 'documento': 'V001-2', 'cliente': 'CLIENTE 2', 'estado': 'entregado'},
+      ],
+    );
+
+    await tester.tap(find.byTooltip('Filtros'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Anulados'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aplicar Filtros'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Solo anulados'), findsOneWidget);
+    expect(find.text('Todos (1)'), findsOneWidget);
+    expect(find.text('V001-1'), findsOneWidget);
+    expect(find.text('V001-2'), findsNothing);
+    // Los "1": el del botón de filtros y el de la tarjeta Preparando; las demás tarjetas, "—".
+    expect(find.text('1'), findsNWidgets(2));
+    expect(find.text('—'), findsNWidgets(5));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('el anulado que estaba en Incidencias avisa según su etapa y tampoco cuenta', (tester) async {
+    await _pantalla(
+      tester,
+      filas: [
+        {
+          'sale_id': 1,
+          'documento': 'V001-1',
+          'cliente': 'CLIENTE 1',
+          'estado': 'incidencia',
+          'etapa': 'en_camino',
+          'incidencias': 1,
+          'anulado': {'fecha': '2026-12-14T11:12:00', 'por': 'Naomi R.'},
+        },
+      ],
+    );
+
+    expect(find.text('Anulado'), findsOneWidget);
+    expect(find.text('No entregar. Retornar a almacén.'), findsOneWidget);
+    expect(find.text('Incidencias (0)'), findsOneWidget);
+    expect(find.text('Todos (0)'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('sin pestañas arriba: Reportes y Ajustes van en Acciones y el buscador dice solo "Buscar"', (
     tester,
   ) async {

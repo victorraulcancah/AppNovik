@@ -53,11 +53,14 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
   DespachoProductoPreparacion get _p => widget.producto;
   int get _total => _p.unidades;
 
+  bool _esCodigoBarras(String s) => s == _p.codBarra?.trim();
+  bool _esCodigoProducto(String s) => s.toLowerCase() == _p.codigo.trim().toLowerCase();
+
   /// Vale el código de barras o el código del producto en el sistema (video del cliente del 10/12).
   bool get _codigoOk {
     final leido = _codigo.text.trim();
     if (leido.isEmpty) return false;
-    return leido == _p.codBarra?.trim() || leido.toLowerCase() == _p.codigo.trim().toLowerCase();
+    return _esCodigoBarras(leido) || _esCodigoProducto(leido);
   }
 
   bool get _codigoMal => _codigo.text.trim().isNotEmpty && !_codigoOk;
@@ -89,7 +92,12 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
     _serie.clear();
     if (s.isEmpty) return;
     setState(() {
-      if (_series.contains(s)) {
+      // El código del producto no es la serie de una unidad (captura del cliente del 14/12).
+      if (_esCodigoBarras(s)) {
+        _aviso = 'Es el código de barras, no la serie';
+      } else if (_esCodigoProducto(s)) {
+        _aviso = 'Es el código, no la serie';
+      } else if (_series.contains(s)) {
         _aviso = 'Serie ya registrada';
       } else if (_series.length >= _total) {
         _aviso = 'Ya están todas las unidades';

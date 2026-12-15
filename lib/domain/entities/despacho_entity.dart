@@ -225,10 +225,19 @@ class FiltrosDespachos {
   final List<String> ejecutivos;
   final List<String> clientes;
 
-  const FiltrosDespachos({this.fechas, this.modalidad, this.ejecutivos = const [], this.clientes = const []});
+  /// Solo los documentos anulados (pedido del cliente, 14/12).
+  final bool anulados;
+
+  const FiltrosDespachos({
+    this.fechas,
+    this.modalidad,
+    this.ejecutivos = const [],
+    this.clientes = const [],
+    this.anulados = false,
+  });
 
   int get cuantos => (fechas != null ? 1 : 0) + (modalidad != null ? 1 : 0) + (ejecutivos.isNotEmpty ? 1 : 0) +
-      (clientes.isNotEmpty ? 1 : 0);
+      (clientes.isNotEmpty ? 1 : 0) + (anulados ? 1 : 0);
 
   FiltrosDespachos copyWith({
     DateTimeRange? fechas,
@@ -237,12 +246,14 @@ class FiltrosDespachos {
     bool sinModalidad = false,
     List<String>? ejecutivos,
     List<String>? clientes,
+    bool? anulados,
   }) =>
       FiltrosDespachos(
         fechas: sinFechas ? null : (fechas ?? this.fechas),
         modalidad: sinModalidad ? null : (modalidad ?? this.modalidad),
         ejecutivos: ejecutivos ?? this.ejecutivos,
         clientes: clientes ?? this.clientes,
+        anulados: anulados ?? this.anulados,
       );
 }
 

@@ -157,7 +157,7 @@ class DespachosProvider extends ChangeNotifier {
     final cuenta = <String, int>{};
     for (final f in dePestana) {
       final d = f.destino;
-      if (d != null) cuenta[d] = (cuenta[d] ?? 0) + (f.anulado == null ? 1 : 0);
+      if (d != null) cuenta[d] = (cuenta[d] ?? 0) + contar([f]);
     }
     return {for (final k in cuenta.keys.toList()..sort()) k: cuenta[k]!};
   }
@@ -177,6 +177,7 @@ class DespachosProvider extends ChangeNotifier {
 
   /// Con los filtros del botón (no el estado): las tarjetas y "Todos" cuentan esto.
   List<FilaDespacho> get filtradas => _todas.where((f) {
+        if (filtros.anulados && f.anulado == null) return false;
         if (filtros.modalidad != null && f.modalidad != filtros.modalidad) return false;
         if (filtros.ejecutivos.isNotEmpty && !filtros.ejecutivos.contains(f.ejecutivo ?? '')) return false;
         if (filtros.clientes.isNotEmpty && !filtros.clientes.contains(f.cliente ?? '')) return false;
@@ -196,13 +197,14 @@ class DespachosProvider extends ChangeNotifier {
     return base;
   }
 
-  /// Cuántos de estos pedidos cuentan: los de documentos anulados se ven, pero no suman.
-  static int vigentes(Iterable<FilaDespacho> filas) => filas.where((f) => f.anulado == null).length;
+  /// Cuántos de estos pedidos cuentan: los de documentos anulados se ven, pero no suman; salvo con el filtro "Solo
+  /// anulados", que cuenta justamente esos (así las tarjetas dicen en qué etapa quedó cada uno).
+  int contar(Iterable<FilaDespacho> filas) => filas.where((f) => filtros.anulados || f.anulado == null).length;
 
-  int conteo(EstadoDespacho e) => vigentes(filtradas.where((f) => f.estado == e));
+  int conteo(EstadoDespacho e) => contar(filtradas.where((f) => f.estado == e));
 
   /// Pedidos en "Incidencia" (no la suma de incidencias: el ⚠ de cada pedido dice cuántas tiene).
-  int get incidenciasAbiertas => filtradas.where((f) => f.estado == EstadoDespacho.incidencia).length;
+  int get incidenciasAbiertas => contar(filtradas.where((f) => f.estado == EstadoDespacho.incidencia));
 
   static List<String> _unicos(Iterable<String?> valores) =>
       (valores.whereType<String>().toSet().toList()..sort());
@@ -218,7 +220,8 @@ class DespachosProvider extends ChangeNotifier {
     final fecha = DateFormat('dd/MM/yyyy');
     final result = await _exportar(
       filas: [
-        for (final f in filas.where((f) => f.anulado == null))
+        // Los anulados no van al Excel, salvo que se estén viendo solo ellos.
+        for (final f in filas.where((f) => filtros.anulados || f.anulado == null))
           {
             'documento': f.documento,
             'cliente': f.cliente,
@@ -230,7 +233,7 @@ class DespachosProvider extends ChangeNotifier {
             'cobro': f.cobrar && f.importe != null
                 ? '${f.simbolo} ${f.importe!.toStringAsFixed(2)}'
                 : (f.modalidad != null ? 'No cobrar' : ''),
-            'estado': f.estado.etiqueta,
+            'estado': f.anulado == null ? f.estado.etiqueta : 'Anulado',
             'chofer': f.chofer,
           },
       ],

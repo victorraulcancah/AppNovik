@@ -91,6 +91,23 @@ void main() {
     expect(guardados.single.confirmar, isTrue);
   });
 
+  testWidgets('el código de barras o el del producto no entran como serie', (tester) async {
+    await _pantalla(tester);
+    final serie = find.byKey(const Key('numero-serie'));
+
+    for (final (leido, aviso) in [
+      ('123456', 'Es el código de barras, no la serie'),
+      ('j-st450', 'Es el código, no la serie'),
+    ]) {
+      await tester.enterText(serie, leido);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      expect(find.text(aviso), findsOneWidget);
+      expect(find.text('Pendiente'), findsNWidgets(3));
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('ya confirmado, la misma pantalla con los campos y botones apagados', (tester) async {
     await _pantalla(tester, confirmado: true);
     expect(find.text('Sin código escaneado'), findsOneWidget);

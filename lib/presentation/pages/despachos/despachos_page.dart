@@ -138,6 +138,12 @@ class _DespachosLista extends StatelessWidget {
   List<AppActiveFilter> _activos(DespachosProvider p) {
     final f = p.filtros;
     return [
+      if (f.anulados)
+        AppActiveFilter(
+          id: 'anulados',
+          label: 'Solo anulados',
+          onRemove: () => p.setFiltros(f.copyWith(anulados: false)),
+        ),
       if (f.fechas != null)
         AppActiveFilter(
           id: 'fechas',
@@ -431,7 +437,7 @@ class _ChipsVista extends StatelessWidget {
                   Flexible(
                     child: Text(
                       // En Listos y En camino, todos los del estado aunque se vea una pestaña (diseño del cliente).
-                      cargando ? titulo : '$titulo (${DespachosProvider.vigentes(p.conPestanas ? p.delEstado : p.filas)})',
+                      cargando ? titulo : '$titulo (${p.contar(p.conPestanas ? p.delEstado : p.filas)})',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -546,7 +552,7 @@ class _DespachoCard extends StatelessWidget {
     final f = fila;
     // Anulado: no se abre; se dice cuándo y quién.
     if (f.anulado != null) {
-      return showDocumentoAnulado(context, documento: f.documento, anulacion: f.anulado!, estado: f.estado);
+      return showDocumentoAnulado(context, documento: f.documento, anulacion: f.anulado!, estado: f.etapa ?? f.estado);
     }
     if (_bloqueado) return _snack(context, 'Falta que el vendedor confirme el despacho');
     if (f.estado == EstadoDespacho.incidencia) return _verIncidencias(context);
@@ -958,7 +964,8 @@ class _DespachoCard extends StatelessWidget {
                           );
                         },
                       ),
-                      if (f.anulado != null) _AvisoAnulado(anulacion: f.anulado!, estado: f.estado),
+                      // El que estaba en Incidencias avisa según la etapa donde quedó el pedido.
+                      if (f.anulado != null) _AvisoAnulado(anulacion: f.anulado!, estado: f.etapa ?? f.estado),
                     ],
                   ),
                 ),
@@ -1253,6 +1260,31 @@ class _FiltrosBody extends StatelessWidget {
       builder: (context, f, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Arriba de todo, para encontrarlos rápido (pedido del cliente: en el filtro, no en una tarjeta).
+          const AppSectionTitle('Documentos'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              ChoiceChip(
+                label: const Text('Todos'),
+                selected: !f.anulados,
+                onSelected: (_) => draft.value = f.copyWith(anulados: false),
+              ),
+              ChoiceChip(
+                avatar: const Icon(Icons.block, size: 18),
+                label: const Text('Anulados'),
+                selected: f.anulados,
+                onSelected: (_) => draft.value = f.copyWith(anulados: true),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Los anulados hoy se ven hasta la medianoche.',
+            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 16),
           AppPickerField(
             label: 'Rango de Fechas',
             value: f.fechas == null ? 'Todas' : '${_dia.format(f.fechas!.start)} – ${_dia.format(f.fechas!.end)}',
