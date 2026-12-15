@@ -120,6 +120,9 @@ class DespachoDetalle {
   final ModalidadDespacho? modalidad;
   final String? receptor;
   final String? documento;
+
+  /// "DNI", "RUC", "CARNÉ DE EXTRANJERÍA" o "PASAPORTE": el documento de quien recibe.
+  final String? documentoTipo;
   final String? telefono;
   final bool cobrar;
   final double? importe;
@@ -156,6 +159,7 @@ class DespachoDetalle {
     required this.modalidad,
     required this.receptor,
     required this.documento,
+    this.documentoTipo,
     required this.telefono,
     required this.cobrar,
     required this.importe,

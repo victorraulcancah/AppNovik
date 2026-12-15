@@ -928,7 +928,7 @@ class _DatosDelVendedor extends StatelessWidget {
           dato('Cliente / Consignatario', d.receptor),
           const SizedBox(height: 8),
           dosColumnas(
-            dato('RUC / DNI', d.documento),
+            dato(d.documentoTipo ?? 'RUC / DNI', d.documento),
             estado != null && _con(d.telefono) != null
                 ? InkWell(onTap: () => llamarDespacho(context, d.telefono!), child: dato('Teléfono', d.telefono))
                 : dato('Teléfono', d.telefono),

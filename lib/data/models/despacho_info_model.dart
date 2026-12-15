@@ -62,6 +62,7 @@ VentaDespacho _venta(Map<String, dynamic> j) => VentaDespacho(
 
 ClienteDespacho _cliente(Map<String, dynamic> j) => ClienteDespacho(
   documento: _text(j['documento']),
+  tipoDocumento: _text(j['tipo_documento']),
   nombre: _text(j['nombre']) ?? '',
   telefono: _text(j['telefono']),
   departmentId: _ubigeo(j['department_id']),
@@ -78,6 +79,7 @@ DespachoGuardado _guardado(Map<String, dynamic> j) => DespachoGuardado(
   importeCobrar: _double(j['importe_cobrar']),
   paymentMethodId: _int(j['payment_method_id']),
   receptorDocumento: _text(j['receptor_documento']),
+  receptorTipoDocumento: _text(j['receptor_tipo_documento']),
   receptorNombre: _text(j['receptor_nombre']),
   receptorTelefono: _text(j['receptor_telefono']),
   departmentId: _ubigeo(j['department_id']),
@@ -199,6 +201,7 @@ Map<String, dynamic> confirmacionDespachoToJson(ConfirmacionDespacho c) {
     'importe_cobrar': c.cobrar ? c.importeCobrar : null,
     'payment_method_id': c.cobrar ? c.paymentMethodId : null,
     'receptor_documento': c.receptorDocumento,
+    'receptor_tipo_documento': c.receptorDocumento == null ? null : c.receptorTipoDocumento,
     'receptor_nombre': c.receptorNombre,
     'receptor_telefono': c.receptorTelefono,
     'department_id': c.departmentId,

@@ -98,6 +98,7 @@ DespachoDetalle despachoDetalleFromJson(Map<String, dynamic> j) => DespachoDetal
   modalidad: ModalidadDespacho.fromKey(_text(j['modalidad'])),
   receptor: _text(j['receptor']),
   documento: _text(j['documento']),
+  documentoTipo: _text(j['documentoTipo']),
   telefono: _text(j['telefono']),
   cobrar: _bool(j['cobrar']),
   importe: _double(j['importe']),

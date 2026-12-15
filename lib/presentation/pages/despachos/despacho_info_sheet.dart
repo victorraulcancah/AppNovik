@@ -120,6 +120,44 @@ final _documentoFormatter = TextInputFormatter.withFunction((_, nuevo) {
   );
 });
 
+/// Tipos de documento de quien recibe (pedido del cliente, 15/12), como en la web: qué se puede escribir y cómo debe
+/// ser el número. Con DNI o RUC se busca el nombre; el carné de extranjería y el pasaporte se escriben.
+typedef _ReglaDocumento = ({String corto, String nombre, String Function(String) limpiar, RegExp valido, String mensaje});
+
+String _soloDigitos(String v, int max) {
+  final d = v.replaceAll(RegExp(r'\D'), '');
+  return d.length > max ? d.substring(0, max) : d;
+}
+
+String _alfanumerico(String v) {
+  final t = v.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+  return t.length > 12 ? t.substring(0, 12) : t;
+}
+
+final Map<String, _ReglaDocumento> _reglasDocumento = {
+  'dni': (corto: 'DNI', nombre: 'DNI', limpiar: (v) => _soloDigitos(v, 8), valido: RegExp(r'^\d{8}$'), mensaje: 'El DNI debe tener 8 dígitos'),
+  'ruc': (corto: 'RUC', nombre: 'RUC', limpiar: (v) => _soloDigitos(v, 11), valido: RegExp(r'^(10|15|17|20)\d{9}$'), mensaje: 'El RUC debe tener 11 dígitos y empezar con 10, 15, 17 o 20'),
+  'ce': (corto: 'C. E.', nombre: 'Carné de extranjería', limpiar: _alfanumerico, valido: RegExp(r'^[A-Z0-9]{6,12}$'), mensaje: 'De 6 a 12 caracteres'),
+  'pasaporte': (corto: 'Pasaporte', nombre: 'Pasaporte', limpiar: _alfanumerico, valido: RegExp(r'^[A-Z0-9]{6,12}$'), mensaje: 'De 6 a 12 caracteres'),
+};
+
+/// Por el número: 8 dígitos, DNI; 11, RUC; otro, carné de extranjería. Sin número, DNI.
+String _tipoPorNumero(String? numero) {
+  final n = (numero ?? '').trim();
+  if (n.isEmpty || RegExp(r'^\d{8}$').hasMatch(n)) return 'dni';
+  return RegExp(r'^\d{11}$').hasMatch(n) ? 'ruc' : 'ce';
+}
+
+/// El tipo de quien recibe: si es el cliente, con el que se registró; si no, por el número.
+String _tipoReceptor(String? documento, ClienteDespacho? c) {
+  final t = c?.tipoDocumento;
+  if (t != null && _reglasDocumento.containsKey(t) && documento != null && documento == c?.documento) return t;
+  return _tipoPorNumero(documento);
+}
+
+String _tipoValido(String? tipo, String? documento) =>
+    tipo != null && _reglasDocumento.containsKey(tipo) ? tipo : _tipoPorNumero(documento);
+
 /// La hora como la muestra la web ("2:00 pm").
 String _horaVista(TimeOfDay t) => DateFormat('h:mm a').format(DateTime(2000, 1, 1, t.hour, t.minute)).toLowerCase();
 
@@ -247,6 +285,9 @@ class _Borrador extends ChangeNotifier {
   String? pagoFlete;
   int? almacenId;
 
+  /// dni, ruc, ce o pasaporte de quien recibe.
+  String tipoDocumento = 'dni';
+
   final importe = TextEditingController();
   final importeFoco = FocusNode();
   final documento = TextEditingController();
@@ -329,6 +370,9 @@ class _Borrador extends ChangeNotifier {
       b.importe.text = _monto(d.importeCobrar ?? total);
       b.medioId = d.paymentMethodId;
       b.documento.text = d.receptorDocumento ?? '';
+      b.tipoDocumento = d.receptorTipoDocumento != null
+          ? _tipoValido(d.receptorTipoDocumento, d.receptorDocumento)
+          : _tipoReceptor(d.receptorDocumento, c);
       b.nombre.text = d.receptorNombre ?? '';
       b.telefono.text = d.receptorTelefono ?? '';
       b.department.value = d.departmentId ?? c?.departmentId;
@@ -352,6 +396,9 @@ class _Borrador extends ChangeNotifier {
       b.modalidad = p.modalidad!;
       b.importe.text = _monto(total);
       b.documento.text = p.receptorDocumento ?? (p.receptorNombre != null ? '' : c?.documento ?? '');
+      b.tipoDocumento = p.receptorNombre != null && p.receptorDocumento != null && p.receptorTipoDocumento != null
+          ? _tipoValido(p.receptorTipoDocumento, p.receptorDocumento)
+          : _tipoReceptor(b.documento.text, c);
       b.nombre.text = p.receptorNombre ?? c?.nombre ?? '';
       b.telefono.text = p.receptorTelefono ?? (p.receptorNombre != null ? '' : c?.telefono ?? '');
       // La dirección de entrega habitual (solo para despachar); si no hay, la del cliente.
@@ -374,6 +421,7 @@ class _Borrador extends ChangeNotifier {
           : ModalidadDespacho.delivery;
       b.importe.text = _monto(total);
       b.documento.text = c?.documento ?? '';
+      b.tipoDocumento = _tipoReceptor(c?.documento, c);
       b.nombre.text = c?.nombre ?? '';
       b.telefono.text = c?.telefono ?? '';
       b.department.value = c?.departmentId;
@@ -417,6 +465,7 @@ class _Borrador extends ChangeNotifier {
       importeCobrar: cobra && monto != null ? _redondear(monto) : null,
       paymentMethodId: cobra ? medioId : null,
       receptorDocumento: texto(documento),
+      receptorTipoDocumento: tipoDocumento,
       receptorNombre: nombre.text.trim(),
       receptorTelefono: telefono.text.trim(),
       departmentId: dir ? department.value : null,
@@ -504,6 +553,8 @@ class _DespachoInfoBodyState extends State<_DespachoInfoBody> {
     final info = _e.info;
     if (b == null || info == null || !mounted) return;
     final numero = b.documento.text.trim();
+    // El carné de extranjería y el pasaporte no se buscan: el nombre se escribe.
+    if (b.tipoDocumento != 'dni' && b.tipoDocumento != 'ruc') return;
     if (!_documentoCompleto.hasMatch(numero)) {
       if (avisar) _aviso.value = 'Escribe un DNI de 8 dígitos o un RUC de 11 para buscar';
       return;
@@ -566,6 +617,7 @@ class _DespachoInfoBodyState extends State<_DespachoInfoBody> {
     _espera?.cancel();
     _buscando.value = false;
     b.nombre.text = r.nombre;
+    b.cambiar(() => b.tipoDocumento = _tipoValido(r.tipoDocumento, r.documento));
     b.documento.text = r.documento ?? '';
     b.telefono.text = r.telefono ?? '';
     _aviso.value = null;
@@ -728,7 +780,7 @@ class _DespachoInfoBodyState extends State<_DespachoInfoBody> {
               : null,
         ),
         DespachoCampo(
-          etiqueta: 'RUC / DNI',
+          etiqueta: 'Documento',
           // El resultado de la búsqueda va junto al nombre del campo: al aparecer, nada se mueve.
           nota: ValueListenableBuilder<String?>(
             valueListenable: _aviso,
@@ -741,20 +793,65 @@ class _DespachoInfoBodyState extends State<_DespachoInfoBody> {
             ),
           ),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Viene con el del cliente; si recibe otra persona, se cambia (pedido del cliente, 15/12).
+              SizedBox(
+                width: 112,
+                child: DropdownButtonFormField<String>(
+                  key: ValueKey('tipo-documento-${b.tipoDocumento}'),
+                  initialValue: b.tipoDocumento,
+                  isExpanded: true,
+                  icon: const Icon(Icons.keyboard_arrow_down),
+                  selectedItemBuilder: (_) => [
+                    for (final r in _reglasDocumento.values) Text(r.corto, overflow: TextOverflow.ellipsis),
+                  ],
+                  items: [
+                    for (final e in _reglasDocumento.entries)
+                      DropdownMenuItem(value: e.key, child: Text(e.value.nombre)),
+                  ],
+                  onChanged: editable
+                      ? (v) {
+                          if (v == null) return;
+                          _consulta++;
+                          _espera?.cancel();
+                          _buscando.value = false;
+                          _aviso.value = null;
+                          b.cambiar(() => b.tipoDocumento = v);
+                        }
+                      : null,
+                ),
+              ),
+              const SizedBox(width: 8),
               Expanded(
                 child: TextFormField(
                   key: const Key('documento'),
                   controller: b.documento,
                   enabled: editable,
-                  keyboardType: TextInputType.text,
+                  keyboardType: b.tipoDocumento == 'dni' || b.tipoDocumento == 'ruc'
+                      ? TextInputType.number
+                      : TextInputType.text,
+                  textCapitalization: TextCapitalization.characters,
                   textInputAction: TextInputAction.search,
-                  inputFormatters: [_documentoFormatter, LengthLimitingTextInputFormatter(20)],
+                  inputFormatters: [
+                    _documentoFormatter,
+                    TextInputFormatter.withFunction((anterior, nuevo) {
+                      final limpio = _reglasDocumento[b.tipoDocumento]!.limpiar(nuevo.text);
+                      if (limpio == nuevo.text) return nuevo;
+                      return TextEditingValue(text: limpio, selection: TextSelection.collapsed(offset: limpio.length));
+                    }),
+                  ],
+                  autovalidateMode: AutovalidateMode.onUserInteraction,
+                  validator: (v) {
+                    final t = (v ?? '').trim();
+                    final regla = _reglasDocumento[b.tipoDocumento]!;
+                    return t.isEmpty || regla.valido.hasMatch(t) ? null : regla.mensaje;
+                  },
                   onChanged: _alEscribirDocumento,
                   onFieldSubmitted: (_) => _buscarDocumento(avisar: true),
                 ),
               ),
-              if (editable) ...[
+              if (editable && (b.tipoDocumento == 'dni' || b.tipoDocumento == 'ruc')) ...[
                 const SizedBox(width: 8),
                 ValueListenableBuilder<bool>(
                   valueListenable: _buscando,

@@ -37,6 +37,9 @@ class VentaDespacho {
 /// Datos del cliente de la venta: llenan el receptor y la dirección la primera vez.
 class ClienteDespacho {
   final String? documento;
+
+  /// Con qué se registró el cliente: dni, ruc, ce (carné de extranjería) o pasaporte.
+  final String? tipoDocumento;
   final String nombre;
   final String? telefono;
   final String? departmentId;
@@ -47,6 +50,7 @@ class ClienteDespacho {
 
   const ClienteDespacho({
     required this.documento,
+    this.tipoDocumento,
     required this.nombre,
     required this.telefono,
     required this.departmentId,
@@ -65,6 +69,9 @@ class DespachoGuardado {
   final double? importeCobrar;
   final int? paymentMethodId;
   final String? receptorDocumento;
+
+  /// dni, ruc, ce o pasaporte de quien recibe.
+  final String? receptorTipoDocumento;
   final String? receptorNombre;
   final String? receptorTelefono;
   final String? departmentId;
@@ -94,6 +101,7 @@ class DespachoGuardado {
     required this.importeCobrar,
     required this.paymentMethodId,
     required this.receptorDocumento,
+    this.receptorTipoDocumento,
     required this.receptorNombre,
     required this.receptorTelefono,
     required this.departmentId,
@@ -287,6 +295,7 @@ class ConfirmacionDespacho {
   final double? importeCobrar;
   final int? paymentMethodId;
   final String? receptorDocumento;
+  final String? receptorTipoDocumento;
   final String receptorNombre;
   final String receptorTelefono;
   final String? departmentId;
@@ -311,6 +320,7 @@ class ConfirmacionDespacho {
     required this.importeCobrar,
     required this.paymentMethodId,
     required this.receptorDocumento,
+    this.receptorTipoDocumento,
     required this.receptorNombre,
     required this.receptorTelefono,
     this.departmentId,
