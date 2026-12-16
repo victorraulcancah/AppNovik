@@ -22,6 +22,7 @@ import 'sales_page.dart';
 import 'seller_payments_page.dart';
 import 'stock_add_page.dart';
 import 'stock_page.dart';
+import 'stock_transfer_page.dart';
 import 'users_page.dart';
 
 /// Módulo que la app sabe mostrar. `slug` coincide con el nombre del módulo
@@ -79,6 +80,7 @@ const _lineales = <String, IconoLineal>{
   'stock': IconoLineal.stock,
   'agregar-stock': IconoLineal.agregarStock,
   'actualizar-stock': IconoLineal.actualizarStock,
+  'transferir-stock': IconoLineal.transferirStock,
   'documentos': IconoLineal.documentos,
   'productos': IconoLineal.productos,
   'clientes': IconoLineal.clientes,
@@ -123,6 +125,15 @@ const _catalogo = [
     Icons.edit_note,
     modulo: 'stock',
     exige: 'stock.update',
+  ),
+  // "Transferir Stock" es su propio módulo en la web (/transferir-stock); además pide el permiso de crear.
+  _AppModulo(
+    'transferir-stock',
+    'Transferir stock',
+    Icons.swap_horiz,
+    Icons.swap_horiz,
+    modulo: 'transferir-stock',
+    exige: 'transferir-stock.store',
   ),
   _AppModulo(
     'documentos',
@@ -300,6 +311,7 @@ class _MainShellPageState extends State<MainShellPage> {
             'stock' => const StockPage(),
             'agregar-stock' => const StockAddPage(embedded: true),
             'actualizar-stock' => const StockPage(mode: StockMode.update),
+            'transferir-stock' => const StockTransferPage(embedded: true),
             'documentos' => const DocumentsPage(),
             _ => _ModuloVacio(
               icono: actual.iconoActivo,

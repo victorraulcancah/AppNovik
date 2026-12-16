@@ -238,6 +238,29 @@ void main() {
     expect(find.text('pantalla agregar-stock'), findsOneWidget);
   });
 
+  testWidgets('Transferir stock sale en "Más" con el módulo de la empresa y el permiso de crear', (tester) async {
+    await _pump(
+      tester,
+      const ['Ventas', 'Reportes', 'Stock', 'Clientes', 'Transferir Stock'],
+      permissions: const {'transferir-stock.store'},
+    );
+    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Más')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Transferir stock'));
+    await tester.pumpAndSettle();
+    expect(find.text('pantalla transferir-stock'), findsOneWidget);
+
+    // Sin el permiso, o sin el módulo, no se ofrece.
+    await _pump(tester, const ['Ventas', 'Reportes', 'Stock', 'Clientes', 'Transferir Stock'], permissions: const {'stock.show'});
+    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Más')));
+    await tester.pumpAndSettle();
+    expect(find.text('Transferir stock'), findsNothing);
+    await _pump(tester, const ['Ventas', 'Reportes', 'Stock', 'Clientes'], permissions: const {'transferir-stock.store'});
+    await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Más')));
+    await tester.pumpAndSettle();
+    expect(find.text('Transferir stock'), findsNothing);
+  });
+
   testWidgets('Gestión aparece con el permiso clientes.seguimiento, aunque la empresa no tenga ese módulo', (tester) async {
     await _pump(
       tester,

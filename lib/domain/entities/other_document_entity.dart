@@ -146,6 +146,11 @@ class OtherDocumentEntity {
   /// Traslados: el almacén de destino (`to`), para saber quién puede recibir.
   final int? haciaId;
   final List<OtherDocumentLine> lines;
+
+  /// Traslados rechazados por el almacén de destino: cuándo, quién y por qué (el stock volvió al origen).
+  final DateTime? rechazadoAt;
+  final String? rechazadoPor;
+  final String? comentarioRechazo;
   final GuideInfo? guia;
   final CreditNoteInfo? nota;
 
@@ -166,6 +171,9 @@ class OtherDocumentEntity {
     this.hacia,
     this.haciaId,
     this.lines = const [],
+    this.rechazadoAt,
+    this.rechazadoPor,
+    this.comentarioRechazo,
     this.guia,
     this.nota,
     this.comprobanteNumero,
@@ -185,6 +193,9 @@ class OtherDocumentEntity {
         hacia: hacia,
         haciaId: haciaId,
         lines: lines ?? this.lines,
+        rechazadoAt: rechazadoAt,
+        rechazadoPor: rechazadoPor,
+        comentarioRechazo: comentarioRechazo,
         guia: guia,
         nota: nota,
         comprobanteNumero: comprobanteNumero,
@@ -208,6 +219,9 @@ class OtherDocumentEntity {
     if (!activo || line.aceptado) return TransferLineAction.none;
     return TransferLineAction.receive;
   }
+
+  /// El almacén de destino lo rechazó (no es lo mismo que eliminado).
+  bool get rechazado => kind == OtherDocumentKind.traslado && rechazadoAt != null;
 
   /// Falta recibir al menos un producto del traslado.
   bool get pendienteRecepcion =>

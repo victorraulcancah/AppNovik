@@ -93,7 +93,8 @@ class _DespachoVerificacionViewState extends State<DespachoVerificacionView> {
     if (s.isEmpty) return;
     setState(() {
       // El código del producto no es la serie de una unidad (captura del cliente del 14/12).
-      if (_esCodigoBarras(s)) {
+      // Lo escrito en "Código de barras" tampoco es una serie, aunque sea de otro producto (video del cliente del 15/12).
+      if (_esCodigoBarras(s) || s == _codigo.text.trim()) {
         _aviso = 'Es el código de barras, no la serie';
       } else if (_esCodigoProducto(s)) {
         _aviso = 'Es el código, no la serie';

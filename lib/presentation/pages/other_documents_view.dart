@@ -210,7 +210,11 @@ class _OtherDocumentsViewState extends State<OtherDocumentsView> {
           '${d.desde ?? '-'} → ${d.hacia ?? '-'}',
           created,
         ]);
-        trailingCaption = !d.activo ? 'Eliminado' : (d.pendienteRecepcion ? 'Falta recibir' : 'Recibido');
+        trailingCaption = d.rechazado
+            ? 'Rechazado'
+            : !d.activo
+                ? 'Eliminado'
+                : (d.pendienteRecepcion ? 'Falta recibir' : 'Recibido');
         trailingColor = !d.activo ? danger : (d.pendienteRecepcion ? warning : success);
       case OtherDocumentKind.guia:
         lines.addAll([

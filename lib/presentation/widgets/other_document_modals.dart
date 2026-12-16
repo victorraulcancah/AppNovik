@@ -129,12 +129,19 @@ class _DetailBody extends StatelessWidget {
               AppDetailRow(label: 'Hacia', value: d.hacia),
               AppDetailRow(
                 label: 'Estado',
-                valueWidget: !d.activo
+                valueWidget: d.rechazado
+                    ? const AppStatusBadge(label: 'Rechazado', tone: AppBadgeTone.danger)
+                    : !d.activo
                     ? const AppStatusBadge(label: 'Eliminado', tone: AppBadgeTone.danger)
                     : d.pendienteRecepcion
                         ? const AppStatusBadge(label: 'Falta recibir', tone: AppBadgeTone.warning)
                         : const AppStatusBadge(label: 'Recibido', tone: AppBadgeTone.success),
               ),
+              if (d.rechazado) ...[
+                if (d.rechazadoPor != null) AppDetailRow(label: 'Rechazado por', value: shortPersonName(d.rechazadoPor)),
+                AppDetailRow(label: 'Fecha de rechazo', value: _date(d.rechazadoAt)),
+                if (d.comentarioRechazo != null) AppDetailRow(label: 'Motivo', value: d.comentarioRechazo),
+              ],
             ]),
           OtherDocumentKind.entradaStock => _info([
               AppDetailRow(label: 'Fecha de emisión', value: _date(d.creado)),

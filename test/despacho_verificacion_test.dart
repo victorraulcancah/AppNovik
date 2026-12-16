@@ -108,6 +108,26 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('lo escrito en "Código de barras", aunque no coincida, tampoco entra como serie', (tester) async {
+    await _pantalla(tester);
+    await tester.enterText(find.byKey(const Key('codigo-barras')), '884938509343');
+    await tester.pump();
+    expect(find.text('No coincide'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('numero-serie')), '884938509343');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(find.text('Es el código de barras, no la serie'), findsOneWidget);
+    expect(find.text('Pendiente'), findsNWidgets(3));
+
+    // Una serie distinta sí entra.
+    await tester.enterText(find.byKey(const Key('numero-serie')), 'SN-1');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(find.text('SN-1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('ya confirmado, la misma pantalla con los campos y botones apagados', (tester) async {
     await _pantalla(tester, confirmado: true);
     expect(find.text('Sin código escaneado'), findsOneWidget);

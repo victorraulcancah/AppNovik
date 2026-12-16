@@ -30,7 +30,9 @@ import 'data/datasources/report_remote_datasource.dart';
 import 'data/datasources/sale_remote_datasource.dart';
 import 'data/datasources/stock_remote_datasource.dart';
 import 'data/datasources/theme_local_datasource.dart';
+import 'data/datasources/traslado_por_recibir_remote_datasource.dart';
 import 'data/repositories/auth_repository_impl.dart';
+import 'data/repositories/traslado_por_recibir_repository_impl.dart';
 import 'data/repositories/client_record_repository_impl.dart';
 import 'data/repositories/client_repository_impl.dart';
 import 'data/repositories/account_repository_impl.dart';
@@ -78,6 +80,7 @@ import 'domain/repositories/product_repository.dart';
 import 'domain/repositories/report_repository.dart';
 import 'domain/repositories/sale_repository.dart';
 import 'domain/repositories/stock_management_repository.dart';
+import 'domain/repositories/traslado_por_recibir_repository.dart';
 import 'domain/repositories/stock_repository.dart';
 import 'domain/usecases/auth_usecases.dart';
 import 'domain/usecases/client_record_usecases.dart';
@@ -98,6 +101,7 @@ import 'domain/usecases/product_usecases.dart';
 import 'domain/usecases/report_usecases.dart';
 import 'domain/usecases/sale_usecases.dart';
 import 'domain/usecases/stock_manage_usecases.dart';
+import 'domain/usecases/traslado_por_recibir_usecases.dart';
 import 'domain/usecases/stock_usecases.dart';
 
 // Presentation Layer
@@ -120,6 +124,7 @@ import 'presentation/providers/reports_provider.dart';
 import 'presentation/providers/sales_provider.dart';
 import 'presentation/providers/shell_navigation.dart';
 import 'presentation/providers/stock_provider.dart';
+import 'presentation/providers/traslados_por_recibir_provider.dart';
 import 'presentation/providers/theme_provider.dart';
 
 class DependencyInjection {
@@ -425,6 +430,17 @@ class DependencyInjection {
           update: (context, auth, previous) => previous!..syncSession(auth.session),
         ),
 
+        // Traslados entre almacenes por recibir: el botón de Transferir stock y su pantalla.
+        ChangeNotifierProxyProvider<AuthProvider, TrasladosPorRecibirProvider>(
+          create: (context) => TrasladosPorRecibirProvider(
+            getTrasladosUseCase: GetTrasladosPorRecibirUseCase(repository: _trasladoPorRecibirRepository),
+            recibirTrasladoUseCase: RecibirTrasladoUseCase(repository: _trasladoPorRecibirRepository),
+            rechazarTrasladoUseCase: RechazarTrasladoUseCase(repository: _trasladoPorRecibirRepository),
+            onSessionExpired: () => context.read<AuthProvider>().checkAuthStatus(),
+          ),
+          update: (context, auth, previous) => previous!..syncSession(auth.session),
+        ),
+
         ChangeNotifierProxyProvider<AuthProvider, StockProvider>(
           create: (context) => StockProvider(
             getWarehousesUseCase: GetWarehousesUseCase(repository: _stockRepository),
@@ -469,6 +485,11 @@ class DependencyInjection {
 
   static OtherDocumentRepository get _otherDocumentRepository => OtherDocumentRepositoryImpl(
         remoteDataSource: OtherDocumentRemoteDataSourceImpl(client: _httpClient),
+        authLocalDataSource: _authLocalDataSource,
+      );
+
+  static TrasladoPorRecibirRepository get _trasladoPorRecibirRepository => TrasladoPorRecibirRepositoryImpl(
+        remoteDataSource: TrasladoPorRecibirRemoteDataSourceImpl(client: _httpClient),
         authLocalDataSource: _authLocalDataSource,
       );
 

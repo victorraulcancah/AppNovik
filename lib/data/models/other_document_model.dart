@@ -117,6 +117,9 @@ OtherDocumentEntity otherDocumentFromJson(Map<String, dynamic> json, OtherDocume
         hacia: _name(json['to_warehouse']) ?? _name(json['toWarehouse']),
         haciaId: _int(json['to']),
         lines: _lines(json['products'], traslado: true, fromId: _int(json['from'])),
+        rechazadoAt: _date(json['rechazado_at']),
+        rechazadoPor: _name(json['usuario_rechazo']),
+        comentarioRechazo: _text(json['comentario_rechazo']),
       );
     case OtherDocumentKind.entradaStock:
       return OtherDocumentEntity(

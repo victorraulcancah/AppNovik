@@ -9,7 +9,9 @@ import '../components/components.dart';
 import '../providers/auth_provider.dart';
 import '../providers/other_documents_provider.dart';
 import '../providers/stock_provider.dart';
+import '../providers/traslados_por_recibir_provider.dart';
 import '../utils/success_snack.dart';
+import 'traslados_por_recibir_page.dart';
 import '../widgets/other_document_modals.dart';
 import '../widgets/stock_product_search.dart';
 
@@ -17,7 +19,9 @@ import '../widgets/stock_product_search.dart';
 /// productos y cuántas unidades salen de cada uno, y al confirmar se crea el traslado
 /// (`POST /stock-transfer`).
 class StockTransferPage extends StatefulWidget {
-  const StockTransferPage({super.key});
+  /// Como módulo del menú "Más" (sin flecha para volver, con el encabezado de la app) en vez de pantalla suelta.
+  final bool embedded;
+  const StockTransferPage({super.key, this.embedded = false});
 
   @override
   State<StockTransferPage> createState() => _StockTransferPageState();
@@ -33,6 +37,22 @@ class _StockTransferPageState extends State<StockTransferPage> {
   void initState() {
     super.initState();
     _from = context.read<StockProvider>().warehouseId;
+    // Como módulo del menú puede abrirse antes de que el stock haya cargado sus almacenes.
+    if (widget.embedded) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) context.read<StockProvider>().ensureLoaded();
+      });
+    }
+    // Los traslados por recibir (el botón de arriba) se piden al entrar, como en la web.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<TrasladosPorRecibirProvider?>()?.cargar();
+    });
+  }
+
+  Future<void> _abrirPorRecibir() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TrasladosPorRecibirPage()));
+    // Al volver, el número del botón ya es el de ahora.
+    if (mounted) context.read<TrasladosPorRecibirProvider?>()?.cargar();
   }
 
   String _nameOf(int? id) {
@@ -150,25 +170,50 @@ class _StockTransferPageState extends State<StockTransferPage> {
       others.refresh(OtherDocumentKind.traslado);
     }
     showSuccessSnack(context, 'Stock Transferido');
+    // El traslado nuevo queda pendiente: entra a "Por recibir".
+    context.read<TrasladosPorRecibirProvider?>()?.cargar();
     setState(() {
       _lines = [];
       _to = null;
     });
     await showOtherDocumentDetail(context, document, showAmounts: _showAmounts);
-    if (mounted) Navigator.of(context).pop(true);
+    // En el menú no hay a dónde volver: queda limpia para el siguiente traslado.
+    if (mounted && !widget.embedded) Navigator.of(context).pop(true);
   }
 
   @override
   Widget build(BuildContext context) {
     final stock = context.watch<StockProvider>();
+    // Los almacenes pueden llegar después de abrir la pantalla (como módulo del menú): se toma el que se esté viendo.
+    _from ??= stock.warehouseId;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final porRecibir = context.watch<TrasladosPorRecibirProvider?>()?.traslados.length ?? 0;
+
+    // Sale solo si hay algo pendiente, como en la web (pedido del cliente, 15/12).
+    final botonPorRecibir = porRecibir > 0
+        ? _BotonPorRecibir(cuenta: porRecibir, onPressed: _saving ? null : _abrirPorRecibir)
+        : null;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Transferir stock')),
+      appBar: widget.embedded
+          ? null
+          : AppBar(title: const Text('Transferir stock'), actions: [?botonPorRecibir]),
       body: SafeArea(
+        // Como módulo, el encabezado ya cuida el borde de arriba.
+        top: !widget.embedded,
         child: Column(
           children: [
+            if (widget.embedded)
+              AppPageHeader(
+                icon: Icons.swap_horiz,
+                title: 'Transferir stock',
+                subtitle: 'Mueve productos entre almacenes.',
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [?botonPorRecibir, const AppAccountMenu()],
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
               child: Column(
@@ -260,6 +305,65 @@ class _StockTransferPageState extends State<StockTransferPage> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Por recibir" con su cuenta: los traslados que esperan a este almacén. Celeste, como en la web. Solo el ícono y el
+/// número (con el texto el título "Transferir stock" se cortaba en un teléfono angosto); el nombre sale al mantener
+/// apretado y lo lee el lector de pantalla.
+class _BotonPorRecibir extends StatelessWidget {
+  final int cuenta;
+  final VoidCallback? onPressed;
+  const _BotonPorRecibir({required this.cuenta, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    const celeste = Color(0xFF0284C7);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.only(right: 12),
+      child: Tooltip(
+        message: 'Por recibir',
+        child: Semantics(
+          button: true,
+          label: 'Por recibir, $cuenta',
+          excludeSemantics: true,
+          child: Material(
+            color: celeste.withValues(alpha: dark ? 0.22 : 0.10),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+              side: BorderSide(color: celeste.withValues(alpha: 0.5)),
+            ),
+            child: InkWell(
+              key: const ValueKey('por-recibir'),
+              borderRadius: BorderRadius.circular(10),
+              onTap: onPressed,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.inventory_2_outlined, size: 20, color: dark ? const Color(0xFF7DD3FC) : celeste),
+                    const SizedBox(width: 8),
+                    Container(
+                      constraints: const BoxConstraints(minWidth: 20),
+                      height: 20,
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: celeste, borderRadius: BorderRadius.circular(10)),
+                      child: Text(
+                        '$cuenta',
+                        style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

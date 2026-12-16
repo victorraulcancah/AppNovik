@@ -353,6 +353,23 @@ void main() {
       expect(eliminado.pendienteRecepcion, isFalse);
     });
 
+    test('un traslado rechazado trae quién, cuándo y por qué; no es lo mismo que eliminado', () {
+      final json = _transfer(estado: false)
+        ..['rechazado_at'] = '2026-12-15T15:00:00.000000Z'
+        ..['usuario_rechazo'] = {'id': 3, 'name': 'LUIS PEREZ'}
+        ..['comentario_rechazo'] = '  Llegó incompleto ';
+      final d = otherDocumentFromJson(json, OtherDocumentKind.traslado);
+
+      expect(d.rechazado, isTrue);
+      expect(d.rechazadoPor, 'LUIS PEREZ');
+      expect(d.comentarioRechazo, 'Llegó incompleto');
+      expect(d.activo, isFalse);
+
+      final eliminado = otherDocumentFromJson(_transfer(estado: false), OtherDocumentKind.traslado);
+      expect(eliminado.rechazado, isFalse);
+      expect(eliminado.comentarioRechazo, isNull);
+    });
+
     test('una entrada de stock suma costo por cantidad, sin costo cuenta como 0', () {
       final d = otherDocumentFromJson(_stockEntry(), OtherDocumentKind.entradaStock);
 

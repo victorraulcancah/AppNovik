@@ -38,6 +38,10 @@ import 'package:app_novik/domain/repositories/stock_management_repository.dart';
 import 'package:app_novik/domain/usecases/stock_manage_usecases.dart';
 import 'package:app_novik/domain/usecases/stock_usecases.dart';
 import 'package:app_novik/presentation/providers/stock_provider.dart';
+import 'package:app_novik/presentation/providers/traslados_por_recibir_provider.dart';
+import 'package:app_novik/domain/entities/traslado_por_recibir_entity.dart';
+import 'package:app_novik/domain/repositories/traslado_por_recibir_repository.dart';
+import 'package:app_novik/domain/usecases/traslado_por_recibir_usecases.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -194,6 +198,41 @@ StockProvider _provider(_FakeStockRepository repo) => StockProvider(
       importStockUseCase: ImportStockUseCase(repository: repo),
       transferStockUseCase: TransferStockUseCase(repository: repo),
     );
+
+/// Los traslados que esperan a este almacén (el botón "Por recibir" de Transferir stock).
+class _FakePorRecibirRepository implements TrasladoPorRecibirRepository {
+  final List<TrasladoPorRecibir> lista;
+  _FakePorRecibirRepository(this.lista);
+
+  @override
+  Future<Either<Failure, List<TrasladoPorRecibir>>> getPorRecibir() async => Either.right(lista);
+
+  @override
+  Future<Either<Failure, void>> recibir(int id) async => Either.right(null);
+
+  @override
+  Future<Either<Failure, void>> rechazar(int id, String comentario) async => Either.right(null);
+}
+
+TrasladosPorRecibirProvider _porRecibirProvider(int cuantos) {
+  final repo = _FakePorRecibirRepository([
+    for (var i = 1; i <= cuantos; i++)
+      TrasladoPorRecibir(
+        id: i,
+        documento: 'T001-000$i',
+        origenId: 1,
+        origen: 'LIMA',
+        destinoId: 2,
+        destino: 'AREQUIPA',
+        productos: const [ProductoPorRecibir(id: 1, codigo: 'SUB-1', descripcion: 'SUBWOOFER 12', cantidad: 4)],
+      ),
+  ]);
+  return TrasladosPorRecibirProvider(
+    getTrasladosUseCase: GetTrasladosPorRecibirUseCase(repository: repo),
+    recibirTrasladoUseCase: RecibirTrasladoUseCase(repository: repo),
+    rechazarTrasladoUseCase: RechazarTrasladoUseCase(repository: repo),
+  );
+}
 
 class _FakeThemeStorage implements ThemeLocalDataSource {
   @override
@@ -1235,6 +1274,7 @@ void main() {
     List<String> roles = const [],
     void Function(_FakeStockRepository repo)? setUpRepo,
     StockProvider? provider,
+    TrasladosPorRecibirProvider? porRecibir,
     bool preload = true,
     Size size = const Size(360, 780),
     ScreenLook? look,
@@ -1269,6 +1309,7 @@ void main() {
             value: _auth(_session(permissions: permissions, roles: roles)),
           ),
           ChangeNotifierProvider<StockProvider>.value(value: stock),
+          if (porRecibir != null) ChangeNotifierProvider<TrasladosPorRecibirProvider>.value(value: porRecibir),
         ],
         child: lookApp(look, home: page is StockPage ? Scaffold(body: page) : page),
       ),
@@ -2193,6 +2234,41 @@ void main() {
       expect(find.text('LIMA'), findsOneWidget);
       expect(find.text('Aún no hay productos'), findsOneWidget);
       expect(transferButton(tester).onPressed, isNull);
+    });
+
+    testWidgets('con traslados esperando sale "Por recibir" con su cuenta y abre la pantalla de recepción', (
+      tester,
+    ) async {
+      await pumpPage(tester, const StockTransferPage(), setUpRepo: withProducts, porRecibir: _porRecibirProvider(2));
+
+      expect(find.byTooltip('Por recibir'), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('por-recibir')), matching: find.text('2')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('por-recibir')));
+      await tester.pumpAndSettle();
+      expect(find.text('Traslados por recibir'), findsOneWidget);
+      expect(find.text('T001-0001'), findsOneWidget);
+      expect(find.text('T001-0002'), findsOneWidget);
+    });
+
+    testWidgets('como módulo del menú: sin flecha de volver, con encabezado y "Por recibir" dentro', (tester) async {
+      await pumpPage(
+        tester,
+        const StockTransferPage(embedded: true),
+        setUpRepo: withProducts,
+        porRecibir: _porRecibirProvider(1),
+      );
+
+      expect(find.byType(AppBar), findsNothing);
+      expect(find.text('Transferir stock'), findsOneWidget);
+      expect(find.text('Mueve productos entre almacenes.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('por-recibir')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('sin traslados esperando no sale el botón "Por recibir"', (tester) async {
+      await pumpPage(tester, const StockTransferPage(), setUpRepo: withProducts, porRecibir: _porRecibirProvider(0));
+      expect(find.byKey(const ValueKey('por-recibir')), findsNothing);
     });
 
     testWidgets('el destino no ofrece el almacén de origen', (tester) async {
