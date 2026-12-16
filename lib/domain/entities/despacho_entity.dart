@@ -129,6 +129,9 @@ class FilaDespacho {
   final String? moneda;
   final int? bultos;
 
+  /// Va dentro del paquete de otro pedido del mismo cliente (0 bultos): su número de venta ("V001-7787").
+  final String? incluidoEn;
+
   /// Peso en kg que quedó al embalar (`null`: sin peso).
   final double? peso;
   final String? chofer;
@@ -175,6 +178,7 @@ class FilaDespacho {
     this.etapa,
     this.anulado,
     this.peso,
+    this.incluidoEn,
     this.agenciaNombre,
     this.agenciaDestino,
   });

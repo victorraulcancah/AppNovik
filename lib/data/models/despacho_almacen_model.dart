@@ -133,7 +133,23 @@ DespachoEmbalaje despachoEmbalajeFromJson(Map<String, dynamic> j, {required int 
   final guia = _map(j['guia']);
   final guiaId = _int(guia['id']);
   final firma = _text(j['firma']);
+  DespachoVinculado? vinculado(dynamic v) {
+    final m = _map(v);
+    final id = _int(m['id']);
+    return id == null
+        ? null
+        : DespachoVinculado(
+            id: id,
+            documento: _text(m['documento']) ?? '',
+            bultos: _int(m['bultos']) ?? 0,
+            estado: EstadoDespacho.fromKey(_text(m['estado'])),
+          );
+  }
+
   return DespachoEmbalaje(
+    incluidoEn: vinculado(j['incluidoEn']),
+    incluidos: [for (final v in _maps(j['incluidos'])) ?vinculado(v)],
+    vinculables: [for (final v in _maps(j['vinculables'])) ?vinculado(v)],
     saleId: _int(_map(j['venta'])['id']) ?? saleId,
     documento: _text(j['documento']) ?? '',
     codigo: _text(j['codigo']),

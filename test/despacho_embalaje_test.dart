@@ -3,6 +3,7 @@ import 'package:app_novik/core/utils/either.dart';
 import 'package:app_novik/data/models/despacho_almacen_model.dart';
 import 'package:app_novik/domain/entities/despacho_almacen_entity.dart';
 import 'package:app_novik/domain/repositories/despacho_almacen_repository.dart';
+import 'package:app_novik/presentation/pages/despachos/despacho_almacen_comun.dart';
 import 'package:app_novik/presentation/pages/despachos/despacho_embalaje_view.dart';
 import 'package:app_novik/presentation/pages/despachos/despacho_tema.dart';
 import 'package:app_novik/theme/app_theme.dart';
@@ -21,6 +22,9 @@ class _Repo implements DespachoAlmacenRepository {
 
   final guardados = <_Guardado>[];
 
+  /// El despacho en cuyo paquete va, en cada guardado (0 bultos).
+  final vinculos = <int?>[];
+
   @override
   Future<Either<Failure, DespachoEmbalaje>> getEmbalaje(int saleId) async => Either.right(
     despachoEmbalajeFromJson({
@@ -30,6 +34,9 @@ class _Repo implements DespachoAlmacenRepository {
       'pesoCalculado': pesoCalculado,
       'puedePreparar': true,
       'detalle': ?detalle,
+      'vinculables': [
+        {'id': 44, 'documento': 'V001-7775', 'bultos': 3, 'estado': 'listo'},
+      ],
       'historial': [
         {'titulo': 'Despacho confirmado', 'estado': 'por_preparar', 'fecha': '2026-12-05 12:34:00', 'por': 'Gustavo M.'},
       ],
@@ -37,8 +44,9 @@ class _Repo implements DespachoAlmacenRepository {
   );
 
   @override
-  Future<Either<Failure, String?>> guardarEmbalaje(int saleId, {int? bultos, double? peso, required bool conGuia}) async {
+  Future<Either<Failure, String?>> guardarEmbalaje(int saleId, {int? bultos, int? incluidoEnId, double? peso, required bool conGuia}) async {
     guardados.add((bultos: bultos, peso: peso, conGuia: conGuia));
+    vinculos.add(incluidoEnId);
     return Either.right(null);
   }
 
@@ -176,6 +184,35 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(_texto(tester, 'peso'), '3.5');
     expect(repo.guardados.last.peso, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('con 0 bultos se vincula a un despacho listo del cliente y no hay etiquetas', (tester) async {
+    final repo = await _pantalla(tester);
+    expect(find.byKey(const Key('vincular-despacho')), findsNothing);
+
+    await tester.enterText(find.byKey(const Key('bultos')), '0');
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Vincular despacho'), findsOneWidget);
+    expect(find.text('Etiquetas de despacho'), findsNothing);
+    expect(find.text('Peso no registrado. Ingresar manualmente.'), findsNothing);
+    // Sin elegir el despacho no se finaliza.
+    VoidCallback? finalizar() => tester.widget<DespachoPie>(find.byType(DespachoPie)).onPrincipal;
+    expect(finalizar(), isNull);
+
+    await tester.tap(find.byKey(const Key('despacho-vinculado')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('V001-7775 · 3 bultos · Listo').last);
+    await tester.pump(const Duration(seconds: 1));
+    expect(repo.guardados.last.bultos, 0);
+    expect(repo.vinculos.last, 44);
+    expect(finalizar(), isNotNull);
+
+    // Con bultos propios el vínculo se suelta.
+    await tester.enterText(find.byKey(const Key('bultos')), '2');
+    await tester.pump(const Duration(seconds: 1));
+    expect(repo.vinculos.last, isNull);
+    expect(find.text('2 etiquetas'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

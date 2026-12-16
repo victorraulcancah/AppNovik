@@ -35,7 +35,7 @@ abstract class DespachoAlmacenRemoteDataSource {
 
   Future<DespachoEmbalaje> getEmbalaje(String token, int saleId);
 
-  Future<String?> guardarEmbalaje(String token, int saleId, {int? bultos, double? peso, required bool conGuia});
+  Future<String?> guardarEmbalaje(String token, int saleId, {int? bultos, int? incluidoEnId, double? peso, required bool conGuia});
 
   Future<String?> continuarEmbalaje(String token, int saleId);
 
@@ -118,9 +118,9 @@ class DespachoAlmacenRemoteDataSourceImpl implements DespachoAlmacenRemoteDataSo
   }
 
   @override
-  Future<String?> guardarEmbalaje(String token, int saleId, {int? bultos, double? peso, required bool conGuia}) =>
-      // Peso vacío: el servidor vuelve al calculado con los productos.
-      _post(token, saleId, '/embalaje', {'bultos': bultos, 'peso': peso, 'con_guia': conGuia});
+  Future<String?> guardarEmbalaje(String token, int saleId, {int? bultos, int? incluidoEnId, double? peso, required bool conGuia}) =>
+      // Peso vacío: el servidor vuelve al calculado con los productos. Con 0 bultos va el despacho en cuyo paquete va.
+      _post(token, saleId, '/embalaje', {'bultos': bultos, 'incluido_en_id': incluidoEnId, 'peso': peso, 'con_guia': conGuia});
 
   @override
   Future<String?> continuarEmbalaje(String token, int saleId) => _post(token, saleId, '/embalaje/continuar');

@@ -738,7 +738,12 @@ class _DespachoCard extends StatelessWidget {
       if (f.modalidad != null) f.modalidad!.lista,
       if (f.modalidad != ModalidadDespacho.delivery && destinos.isEmpty) ?f.destino,
     ].join(' · ');
-    final bultos = f.bultos == null ? null : '${f.bultos} bulto${f.bultos == 1 ? '' : 's'}';
+    // 0 bultos: va dentro del paquete de otro pedido del mismo cliente (pedido del cliente, 15/12).
+    final bultos = f.incluidoEn != null
+        ? 'En ${f.incluidoEn}'
+        : f.bultos == null
+        ? null
+        : '${f.bultos} bulto${f.bultos == 1 ? '' : 's'}';
     final detalle = [?f.responsable, ?bultos].join(' · ');
     // Un anulado no muestra el avance de la preparación: solo "Anulado".
     final avance = f.anulado == null && f.estado == EstadoDespacho.preparando && (f.avance?.unidades ?? 0) > 0 ? f.avance : null;

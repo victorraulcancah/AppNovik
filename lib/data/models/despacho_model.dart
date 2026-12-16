@@ -68,6 +68,7 @@ FilaDespacho filaDespachoFromJson(Map<String, dynamic> j) {
     importe: _doubleOrNull(j['importe']),
     moneda: _text(j['moneda']),
     bultos: _int(j['bultos']),
+    incluidoEn: _text(j['incluidoEn']),
     peso: _doubleOrNull(j['peso']),
     chofer: _text(j['chofer']),
     despacho: _text(j['despacho']),

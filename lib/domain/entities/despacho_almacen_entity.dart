@@ -218,6 +218,17 @@ class DespachoGuia {
 }
 
 /// Paso 2 de almacén (`GET /gestion-despachos/{saleId}/embalaje`): embalaje, documentación, salida y entrega.
+/// Un despacho al que se vincula otro con 0 bultos: "V001-7787 · 3 bultos · Listo" (pedido del cliente, 15/12).
+class DespachoVinculado {
+  final int id;
+  final String documento;
+  final int bultos;
+  final EstadoDespacho estado;
+  const DespachoVinculado({required this.id, required this.documento, required this.bultos, required this.estado});
+
+  String get texto => '$documento · $bultos bulto${bultos == 1 ? '' : 's'} · ${estado.etiqueta}';
+}
+
 class DespachoEmbalaje {
   final int saleId;
 
@@ -232,6 +243,15 @@ class DespachoEmbalaje {
   final int unidades;
   final int verificadas;
   final int? bultos;
+
+  /// Con 0 bultos, el despacho listo del mismo cliente en cuyo paquete va: sale y se entrega con él.
+  final DespachoVinculado? incluidoEn;
+
+  /// Los pedidos que van dentro del paquete de este.
+  final List<DespachoVinculado> incluidos;
+
+  /// Los despachos listos del mismo cliente en los que se puede incluir.
+  final List<DespachoVinculado> vinculables;
 
   /// Peso que vale: el escrito a mano o el calculado con los productos.
   final double peso;
@@ -265,6 +285,9 @@ class DespachoEmbalaje {
   final DateTime? enCaminoAt;
 
   const DespachoEmbalaje({
+    this.incluidoEn,
+    this.incluidos = const [],
+    this.vinculables = const [],
     this.tieneComprobante = false,
     this.responsable,
     this.enCaminoAt,
@@ -306,7 +329,8 @@ enum DespachoAccionSalida { enCamino, entregado }
 
 extension DespachoEmbalajeSalida on DespachoEmbalaje {
   DespachoAccionSalida? get accionSalida {
-    if (!puedeRepartir) return null;
+    // Lo que va dentro del paquete de otro pedido sale y se entrega con él.
+    if (!puedeRepartir || incluidoEn != null) return null;
     return switch (estado) {
       EstadoDespacho.listo => DespachoAccionSalida.enCamino,
       EstadoDespacho.enCamino => DespachoAccionSalida.entregado,

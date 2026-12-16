@@ -66,7 +66,7 @@ class _Repo implements DespachoAlmacenRepository {
   }
 
   @override
-  Future<Either<Failure, String?>> guardarEmbalaje(int saleId, {int? bultos, double? peso, required bool conGuia}) async {
+  Future<Either<Failure, String?>> guardarEmbalaje(int saleId, {int? bultos, int? incluidoEnId, double? peso, required bool conGuia}) async {
     guardados.add((bultos: bultos, peso: peso));
     return Either.right(null);
   }

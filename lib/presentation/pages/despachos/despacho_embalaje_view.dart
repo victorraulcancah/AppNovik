@@ -81,15 +81,24 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
   final _guiaPdfs = <int, Uint8List>{};
   bool _cargandoGuiaPdf = false;
 
-  /// La cantidad de bultos, de 1 a 999 como la web; vacío o 0 es `null`.
+  /// La cantidad de bultos, de 0 a 999 como la web; vacío es `null`. 0: va dentro del paquete de otro despacho.
   int? get _nBultos {
     final n = int.tryParse(_bultos.text.trim());
-    return n != null && n >= 1 ? n : null;
+    return n != null && n >= 0 ? n : null;
   }
 
-  /// Escribió un número fuera de rango (0): no se guarda.
+  /// Con 0 bultos, el despacho listo del mismo cliente en cuyo paquete va (pedido del cliente, 15/12).
+  int? _incluidoEn;
+
+  /// El vínculo solo cuenta con 0 bultos; con bultos propios el pedido va en su paquete.
+  int? get _vinculo => _nBultos == 0 ? _incluidoEn : null;
+
+  /// Bultos escritos y, con 0, el despacho elegido: se puede finalizar.
+  bool get _completo => _nBultos != null && (_nBultos! > 0 || _vinculo != null);
+
+  /// Escribió un número fuera de rango: no se guarda.
   bool get _bultosInvalidos => _bultos.text.trim().isNotEmpty && _nBultos == null;
-  String get _valores => '$_nBultos|$_pesoManual|$_conGuia';
+  String get _valores => '$_nBultos|$_vinculo|$_pesoManual|$_conGuia';
 
   @override
   void initState() {
@@ -107,7 +116,13 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
     // Lo escrito y todavía sin guardar (se salió con la flecha del sistema) se manda igual.
     if (_espera?.isActive ?? false) {
       _espera!.cancel();
-      _repo.guardarEmbalaje(widget.saleId, bultos: _nBultos, peso: _pesoManual, conGuia: _conGuia);
+      _repo.guardarEmbalaje(
+        widget.saleId,
+        bultos: _nBultos,
+        incluidoEnId: _vinculo,
+        peso: _pesoManual,
+        conGuia: _conGuia,
+      );
       widget.onGuardado();
     }
     _bultos.dispose();
@@ -129,6 +144,7 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
       _error = null;
       if (!_cargado) {
         _bultos.text = d.bultos?.toString() ?? '';
+        _incluidoEn = d.incluidoEn?.id;
         _pesoManual = d.pesoManual ? d.peso : null;
         _conGuia = d.conGuia;
         _mostrarPeso();
@@ -144,11 +160,11 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
     setState(() {});
     if (d == null || !_cargado || !d.editaBultos) return;
     _espera?.cancel();
-    // Bultos entre 1 y 999 (como la web): un 0 no se guarda.
+    // Bultos entre 0 y 999 (como la web).
     if (_bultosInvalidos) {
       setState(() {
         _guardado = _Guardado.no;
-        _errorGuardado = 'Entre 1 y 999';
+        _errorGuardado = 'Entre 0 y 999';
       });
       return;
     }
@@ -170,7 +186,13 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
 
   Future<void> _guardar() async {
     final valores = _valores;
-    final r = await _repo.guardarEmbalaje(widget.saleId, bultos: _nBultos, peso: _pesoManual, conGuia: _conGuia);
+    final r = await _repo.guardarEmbalaje(
+      widget.saleId,
+      bultos: _nBultos,
+      incluidoEnId: _vinculo,
+      peso: _pesoManual,
+      conGuia: _conGuia,
+    );
     if (!mounted) return;
     setState(() {
       if (r.isLeft) {
@@ -383,11 +405,11 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
                 Text('Embalaje', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
                 const SizedBox(height: 10),
                 _bultosYPeso(context, d),
-                _notaPeso(context, d),
+                // 0 bultos: se elige el despacho en cuyo paquete va; sin etiquetas propias.
+                if (_nBultos == 0) _vincular(context, d) else _notaPeso(context, d),
                 const Divider(height: 24),
                 _guiaRemision(context, d),
-                const Divider(height: 24),
-                _etiquetas(context, d, n),
+                if (_nBultos != 0) ...[const Divider(height: 24), _etiquetas(context, d, n)],
                 const SizedBox(height: 4),
                 if (d.historial.isNotEmpty) ...[const Divider(height: 24), ..._seguimiento(context, d)],
               ],
@@ -402,7 +424,7 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
             onSecundario: _guardarYSalir,
             principal: 'Finalizar preparación',
             iconoPrincipal: Icons.check,
-            onPrincipal: n > 0 && _guardado != _Guardado.no && d.incidenciasAbiertas == 0 ? _continuar : null,
+            onPrincipal: _completo && _guardado != _Guardado.no && d.incidenciasAbiertas == 0 ? _continuar : null,
             cargando: _enviando,
           )
         else
@@ -449,7 +471,15 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
                 // La misma tarjeta del paso 2, con el estado (pedido del cliente, 11/12).
                 _DatosDelVendedor(d: d.detalle, estado: DespachoEstadoPill(estado: d.estado)),
                 const SizedBox(height: 12),
-                DespachoEmbalajeInfo(d: d, onEditar: d.editaBultos ? () => _editarEmbalaje(d) : null),
+                // Lo que va en el paquete de otro pedido no se edita aquí (sus bultos son 0).
+                DespachoEmbalajeInfo(
+                  d: d,
+                  onEditar: d.editaBultos && d.incluidoEn == null ? () => _editarEmbalaje(d) : null,
+                ),
+                if (d.incluidoEn != null)
+                  _vinculoInfo(context, 'Va en el paquete de ${d.incluidoEn!.documento}: sale y se entrega con él.'),
+                if (d.incluidos.isNotEmpty)
+                  _vinculoInfo(context, 'Lleva dentro: ${d.incluidos.map((i) => i.documento).join(', ')}'),
                 if (salio) ...[raya(), DespachoSalidaInfo(d: d)],
                 raya(),
                 DespachoFilaDetalle(
@@ -491,13 +521,15 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
                           ],
                         ),
                 ),
-                raya(),
-                DespachoFilaDetalle(
-                  icono: Icons.sell_outlined,
-                  titulo: 'Etiquetas de despacho',
-                  subtitulo: n > 0 ? '$n etiqueta${n == 1 ? '' : 's'}' : null,
-                  trailing: DespachoEnlace('Ver etiquetas', onPressed: n > 0 ? () => _verEtiquetas(d) : null),
-                ),
+                if (d.incluidoEn == null) ...[
+                  raya(),
+                  DespachoFilaDetalle(
+                    icono: Icons.sell_outlined,
+                    titulo: 'Etiquetas de despacho',
+                    subtitulo: n > 0 ? '$n etiqueta${n == 1 ? '' : 's'}' : null,
+                    trailing: DespachoEnlace('Ver etiquetas', onPressed: n > 0 ? () => _verEtiquetas(d) : null),
+                  ),
+                ],
                 if (d.historial.isNotEmpty) ...[
                   raya(),
                   ..._seguimiento(context, d),
@@ -785,6 +817,84 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
             ),
           ),
       ],
+    );
+  }
+
+  /// Con 0 bultos (pedido del cliente, 15/12): el despacho listo del mismo cliente en cuyo paquete va esta mercadería.
+  Widget _vincular(BuildContext context, DespachoEmbalaje d) {
+    final theme = Theme.of(context);
+    final azul = despachoAzul(context);
+    final opciones = [
+      ...d.vinculables,
+      if (d.incluidoEn != null && !d.vinculables.any((v) => v.id == d.incluidoEn!.id)) d.incluidoEn!,
+    ];
+    return Container(
+      key: const Key('vincular-despacho'),
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: azul.withValues(alpha: 0.06),
+        border: Border.all(color: azul.withValues(alpha: 0.25)),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.link, size: 18, color: azul),
+              const SizedBox(width: 6),
+              Text('Vincular despacho', style: theme.textTheme.titleSmall?.copyWith(color: azul, fontWeight: FontWeight.w700)),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Selecciona el despacho en el que se incluirá esta mercadería.',
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: 10),
+          if (opciones.isEmpty)
+            Text(
+              'No hay despachos listos de este cliente.',
+              style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
+            )
+          else
+            DropdownButtonFormField<int>(
+              key: const Key('despacho-vinculado'),
+              initialValue: opciones.any((o) => o.id == _incluidoEn) ? _incluidoEn : null,
+              isExpanded: true,
+              hint: const Text('Seleccionar despacho'),
+              decoration: _pildora(context).copyWith(hintText: null),
+              items: [
+                for (final o in opciones)
+                  DropdownMenuItem(value: o.id, child: Text(o.texto, overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: d.editaBultos
+                  ? (v) {
+                      _incluidoEn = v;
+                      _alCambiar();
+                    }
+                  : null,
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Una línea con el vínculo del paquete en el detalle ("Va en el paquete de…" o "Lleva dentro…").
+  Widget _vinculoInfo(BuildContext context, String texto) {
+    final theme = Theme.of(context);
+    final azul = despachoAzul(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.link, size: 16, color: azul),
+          const SizedBox(width: 6),
+          Expanded(child: Text(texto, style: theme.textTheme.bodySmall?.copyWith(color: azul))),
+        ],
+      ),
     );
   }
 

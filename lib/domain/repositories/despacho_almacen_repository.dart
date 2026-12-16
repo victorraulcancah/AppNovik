@@ -34,7 +34,7 @@ abstract class DespachoAlmacenRepository {
   Future<Either<Failure, DespachoEmbalaje>> getEmbalaje(int saleId);
 
   /// Guardado automático del paso 2. Sin [peso] vale el calculado.
-  Future<Either<Failure, String?>> guardarEmbalaje(int saleId, {int? bultos, double? peso, required bool conGuia});
+  Future<Either<Failure, String?>> guardarEmbalaje(int saleId, {int? bultos, int? incluidoEnId, double? peso, required bool conGuia});
 
   /// "Continuar": el pedido queda Listo para salir.
   Future<Either<Failure, String?>> continuarEmbalaje(int saleId);
