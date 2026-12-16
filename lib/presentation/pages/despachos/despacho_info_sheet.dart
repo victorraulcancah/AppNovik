@@ -412,7 +412,7 @@ class _Borrador extends ChangeNotifier {
       b.entregaAgencia = p.entregaAgencia ?? entregaRecojo;
       b.pagoFlete = p.pagoFlete ?? fleteDestino;
       b.almacenId = info.venta.warehouseId ?? p.warehouseId;
-      b.indicaciones.text = p.indicaciones ?? '';
+      // Las indicaciones no vienen del cliente: son de cada pedido (pedido del cliente, 15/12).
     } else {
       // El delivery es para Lima (y Callao); si el cliente es de provincia, por defecto va por agencia.
       final dep = c?.departmentId;

@@ -35,6 +35,7 @@ Map<String, dynamic> _json(int anio) => {
         {
           'vendedor_id': 5,
           'vendedor': 'YOSELIN MIRANDA',
+          'documento': '10774829950',
           'meses': {for (var m = 1; m <= 12; m++) '$m': 500},
         },
       ],
@@ -138,6 +139,11 @@ void main() {
 
     await tester.tap(find.byTooltip('Elegir ejecutivo'));
     await tester.pumpAndSettle();
+    // También se busca por el RUC/DNI (los clientes lo traen).
+    await tester.enterText(find.byType(TextField), '10774829950');
+    await tester.pumpAndSettle();
+    expect(find.text('FRANCIS BULNES'), findsNothing);
+    expect(find.text('10774829950'), findsWidgets);
     await tester.tap(find.text('YOSELIN MIRANDA'));
     await tester.pumpAndSettle();
 

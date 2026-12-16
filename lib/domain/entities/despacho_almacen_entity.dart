@@ -218,15 +218,25 @@ class DespachoGuia {
 }
 
 /// Paso 2 de almacén (`GET /gestion-despachos/{saleId}/embalaje`): embalaje, documentación, salida y entrega.
-/// Un despacho al que se vincula otro con 0 bultos: "V001-7787 · 3 bultos · Listo" (pedido del cliente, 15/12).
+/// Un despacho al que se vincula otro con 0 bultos: "V001-7787 · D001-0058 · 3 bultos · Listo" (pedido del cliente,
+/// 15/12): nota de venta, despacho, bultos y estado.
 class DespachoVinculado {
   final int id;
   final String documento;
+
+  /// Código del despacho (D001-0058).
+  final String? despacho;
   final int bultos;
   final EstadoDespacho estado;
-  const DespachoVinculado({required this.id, required this.documento, required this.bultos, required this.estado});
+  const DespachoVinculado({
+    required this.id,
+    required this.documento,
+    this.despacho,
+    required this.bultos,
+    required this.estado,
+  });
 
-  String get texto => '$documento · $bultos bulto${bultos == 1 ? '' : 's'} · ${estado.etiqueta}';
+  String get texto => [documento, ?despacho, '$bultos bulto${bultos == 1 ? '' : 's'}', estado.etiqueta].join(' · ');
 }
 
 class DespachoEmbalaje {

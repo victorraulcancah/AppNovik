@@ -35,7 +35,7 @@ class _Repo implements DespachoAlmacenRepository {
       'puedePreparar': true,
       'detalle': ?detalle,
       'vinculables': [
-        {'id': 44, 'documento': 'V001-7775', 'bultos': 3, 'estado': 'listo'},
+        {'id': 44, 'documento': 'V001-7775', 'despacho': 'D001-0058', 'bultos': 3, 'estado': 'listo'},
       ],
       'historial': [
         {'titulo': 'Despacho confirmado', 'estado': 'por_preparar', 'fecha': '2026-12-05 12:34:00', 'por': 'Gustavo M.'},
@@ -202,7 +202,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('despacho-vinculado')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('V001-7775 · 3 bultos · Listo').last);
+    await tester.tap(find.text('V001-7775 · D001-0058 · 3 bultos · Listo').last);
     await tester.pump(const Duration(seconds: 1));
     expect(repo.guardados.last.bultos, 0);
     expect(repo.vinculos.last, 44);

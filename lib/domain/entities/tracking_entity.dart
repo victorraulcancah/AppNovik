@@ -21,10 +21,13 @@ class TrackingRow {
   final String id;
   final String name;
 
+  /// RUC/DNI, solo de los clientes: también se busca por él (pedido del cliente, 15/12).
+  final String? documento;
+
   /// Venta de enero a diciembre (12 valores, en soles).
   final List<double> meses;
 
-  const TrackingRow({required this.id, required this.name, required this.meses});
+  const TrackingRow({required this.id, required this.name, this.documento, required this.meses});
 
   double get total => meses.fold(0, (a, b) => a + b);
 }

@@ -141,6 +141,7 @@ DespachoEmbalaje despachoEmbalajeFromJson(Map<String, dynamic> j, {required int 
         : DespachoVinculado(
             id: id,
             documento: _text(m['documento']) ?? '',
+            despacho: _text(m['despacho']),
             bultos: _int(m['bultos']) ?? 0,
             estado: EstadoDespacho.fromKey(_text(m['estado'])),
           );

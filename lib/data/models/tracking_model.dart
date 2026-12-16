@@ -34,6 +34,7 @@ TrackingReport trackingFromJson(Map<String, dynamic> json, TrackingDimension dim
             TrackingRow(
               id: '${f['vendedor_id']}',
               name: '${f['vendedor'] ?? '—'}'.trim(),
+              documento: f['documento'] == null ? null : '${f['documento']}'.trim(),
               meses: _meses(f['meses']),
             ),
     ],

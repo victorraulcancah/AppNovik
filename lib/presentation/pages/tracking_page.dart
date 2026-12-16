@@ -648,14 +648,15 @@ class _FilaPickerState extends State<_FilaPicker> {
     final q = _query.toLowerCase();
     final filas = [
       for (final f in widget.report.filas)
-        if (f.total > 0 && (q.isEmpty || f.name.toLowerCase().contains(q))) f,
+        // Por nombre o, en clientes, por RUC/DNI (pedido del cliente, 15/12).
+        if (f.total > 0 && (q.isEmpty || f.name.toLowerCase().contains(q) || (f.documento?.contains(q) ?? false))) f,
     ]..sort((a, b) => b.total.compareTo(a.total));
     final singular = widget.report.dimension.singular;
     final plural = singular.endsWith('a') || singular.endsWith('e') || singular.endsWith('o')
         ? '${singular}s'
         : '${singular}es';
 
-    Widget opcion(String titulo, String? id, {String? monto}) {
+    Widget opcion(String titulo, String? id, {String? monto, String? documento}) {
       final elegido = widget.seleccion == id;
       return ListTile(
         dense: true,
@@ -666,6 +667,7 @@ class _FilaPickerState extends State<_FilaPicker> {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(fontWeight: elegido ? FontWeight.w700 : FontWeight.w500),
         ),
+        subtitle: documento == null || documento.isEmpty ? null : Text(documento, style: theme.textTheme.bodySmall),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -685,12 +687,15 @@ class _FilaPickerState extends State<_FilaPicker> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TextField(
-          decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Buscar'),
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.search),
+            hintText: widget.report.dimension == TrackingDimension.cliente ? 'Buscar por nombre o RUC/DNI' : 'Buscar',
+          ),
           onChanged: (t) => setState(() => _query = t.trim()),
         ),
         const SizedBox(height: 8),
         if (q.isEmpty) opcion('Todos los $plural', null, monto: _soles(widget.report.meses.fold(0.0, (a, b) => a + b))),
-        for (final f in mostradas) opcion(f.name, f.id, monto: _soles(f.total)),
+        for (final f in mostradas) opcion(f.name, f.id, monto: _soles(f.total), documento: f.documento),
         if (filas.length > maximo)
           Padding(
             padding: const EdgeInsets.all(12),
