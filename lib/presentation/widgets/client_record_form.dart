@@ -4,6 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_constants.dart';
+import '../../core/utils/either.dart';
+import '../../core/errors/failures.dart';
+import '../../domain/entities/cambio_cliente.dart';
 import '../../domain/entities/client_form_entity.dart';
 import '../../domain/entities/cliente_logistica_entity.dart';
 import '../../domain/entities/despacho_entity.dart';
@@ -15,6 +18,7 @@ import '../components/components.dart';
 import '../providers/clients_provider.dart';
 import 'client_record_modals.dart' show clientCategoryColors;
 
+part 'client_historial_tab.dart';
 part 'client_logistica_tab.dart';
 
 /// Lo que puede hacer el usuario en el formulario, según sus permisos (los mismos de la web).
@@ -444,6 +448,13 @@ Future<bool?> showClientForm(
         label: 'Logística',
         icon: Icons.local_shipping_outlined,
         child: _LogisticaTab(draft: logistica, error: error),
+      ),
+    // Los cambios del cliente, como en la web (pedido del cliente, 16/12): solo al editar, para quien puede editarlo.
+    if (logistica != null)
+      AppTabItem(
+        label: 'Historial',
+        icon: Icons.history,
+        child: _HistorialTab(repo: repoLogistica!, clientId: client!.id),
       ),
   ];
   if (tabs.isEmpty) {

@@ -88,7 +88,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('recuento-producto-11')));
     await tester.pumpAndSettle();
-    expect(find.text('2/6'), findsOneWidget);
+    expect(find.text('1/2'), findsOneWidget);
     expect(finalizar().onPressed, isNull);
 
     await tester.tap(find.byKey(const ValueKey('recuento-producto-12')));
@@ -96,26 +96,36 @@ void main() {
     await tester.tap(find.text('Finalizar verificación'));
     await tester.pumpAndSettle();
 
-    expect(repo.guardadas.single.numero, 2);
-    expect(repo.guardadas.single.productos, [11, 12]);
-    expect(repo.guardadas.single.finalizar, isTrue);
+    expect(repo.guardadas.map((g) => g.finalizar), [false, false, true]);
+    expect(repo.guardadas.last.numero, 2);
+    expect(repo.guardadas.last.productos, [11, 12]);
     // Vuelve al detalle del pedido.
     expect(find.text('Detalle de despacho'), findsOneWidget);
     await _desmontar(tester);
   });
 
-  testWidgets('a medias se guarda y al volver sigue donde quedó', (tester) async {
+  testWidgets('a medias se guarda solo, sin botón, y al volver sigue donde quedó', (tester) async {
     final repo = _Repo(verificaciones: [
       {'numero': 2, 'productos': [11], 'por': 'Ricardo S.', 'finalizada': false},
     ]);
     await _abrir(tester, repo);
 
-    expect(find.text('2/6'), findsOneWidget);
-    await tester.tap(find.text('Guardar'));
+    expect(find.text('1/2'), findsOneWidget);
+    expect(find.text('Guardar'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('recuento-producto-11')));
     await tester.pumpAndSettle();
     expect(repo.guardadas.single.numero, 2);
-    expect(repo.guardadas.single.productos, [11]);
+    expect(repo.guardadas.single.productos, isEmpty);
     expect(repo.guardadas.single.finalizar, isFalse);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Detalle de despacho'), findsOneWidget);
+    await tester.tap(find.byTooltip('Más opciones'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Verificación adicional'));
+    await tester.pumpAndSettle();
+    expect(find.text('0/2'), findsOneWidget);
     await _desmontar(tester);
   });
 
@@ -130,7 +140,7 @@ void main() {
     await tester.tap(find.text('Verificación adicional'));
     await tester.pumpAndSettle();
     expect(find.text('Tercera verificación'), findsOneWidget);
-    expect(find.text('0/6'), findsOneWidget);
+    expect(find.text('0/2'), findsOneWidget);
     await _desmontar(tester);
   });
 

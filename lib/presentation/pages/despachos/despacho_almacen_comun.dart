@@ -20,16 +20,35 @@ Color despachoVerde(BuildContext context) =>
 Color despachoAzul(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark ? const Color(0xFF93C5FD) : despachoAzulBoton;
 
-/// El color de cada verificación (pedido del cliente, 16/12): la primera verde, la segunda celeste y, de la tercera en
-/// adelante, otro.
+/// El color de cada verificación ("Identificación por colores", diseño del cliente del 16/12): la primera verde, la
+/// segunda azul, la tercera morada.
 Color despachoColorVerificacion(BuildContext context, int numero) {
   final dark = Theme.of(context).brightness == Brightness.dark;
   return switch (numero) {
     1 => despachoVerde(context),
-    2 => dark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
-    3 => dark ? const Color(0xFFA78BFA) : const Color(0xFF7C3AED),
+    2 => dark ? const Color(0xFF60A5FA) : const Color(0xFF3B7DDD),
+    3 => dark ? const Color(0xFFA78BFA) : const Color(0xFF8B5CD0),
     _ => dark ? const Color(0xFFFBBF24) : const Color(0xFFB45309),
   };
+}
+
+/// El check de una verificación ya hecha: aro y visto de su color sobre un fondo suave (diseño del cliente, 16/12).
+class DespachoCheck extends StatelessWidget {
+  final Color color;
+  final String etiqueta;
+  const DespachoCheck({super.key, required this.color, required this.etiqueta});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 24,
+    height: 24,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: color.withValues(alpha: 0.10),
+      border: Border.all(color: color, width: 1.8),
+    ),
+    child: Icon(Icons.check, size: 16, color: color, semanticLabel: etiqueta),
+  );
 }
 
 /// El color de un estado, ajustado para leerse como texto en claro y en oscuro.

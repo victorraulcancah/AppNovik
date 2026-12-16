@@ -14,6 +14,7 @@ import 'package:app_novik/domain/entities/cliente_logistica_entity.dart';
 import 'package:app_novik/domain/entities/company_entity.dart';
 import 'package:app_novik/domain/entities/despacho_info_entity.dart';
 import 'package:app_novik/domain/repositories/cliente_logistica_repository.dart';
+import 'package:app_novik/domain/entities/cambio_cliente.dart';
 import 'package:app_novik/data/models/despacho_info_model.dart';
 import 'package:app_novik/domain/entities/sale_entity.dart';
 import 'package:app_novik/domain/entities/saved_credentials_entity.dart';
@@ -1205,6 +1206,35 @@ void main() {
         return repo;
       }
 
+      testWidgets('la pestaña Historial dice qué se cambió, quién y cuándo', (tester) async {
+        final logistica = _FakeLogistica()
+          ..cambios = [
+            CambioCliente(
+              fecha: DateTime(2026, 12, 16, 12, 30),
+              usuario: 'GUSTAVO MIRANDA',
+              campo: 'Rubro del negocio',
+              anterior: '999 111 222',
+              nuevo: '999 333 444',
+            ),
+            CambioCliente(fecha: DateTime(2026, 12, 1, 9), usuario: 'YOSELIN', campo: 'Cliente registrado', creacion: true),
+          ];
+        _tall(tester);
+        await _pump(tester, permisos, logistica: logistica);
+        await tester.tap(find.byIcon(Icons.edit_outlined).first);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Historial'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Historial'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Rubro del negocio'), findsOneWidget);
+        expect(find.text('999 111 222'), findsOneWidget);
+        expect(find.text('999 333 444'), findsOneWidget);
+        expect(find.text('GUSTAVO MIRANDA'), findsOneWidget);
+        expect(find.text('Cliente registrado'), findsOneWidget);
+        expect(find.textContaining('16/12/2026'), findsOneWidget);
+      });
+
       testWidgets('sin nada guardado viene con los datos del cliente, y abrirla no enciende Guardar', (tester) async {
         await abrir(tester, _FakeLogistica());
 
@@ -1557,6 +1587,10 @@ class _FakeLogistica implements ClienteLogisticaRepository {
   List<Map<String, dynamic>> receptores = [];
   final guardados = <(int, Map<String, dynamic>)>[];
   Failure? falla;
+  List<CambioCliente> cambios = [];
+
+  @override
+  Future<Either<Failure, List<CambioCliente>>> historial(int clientId) async => Either.right(cambios);
 
   @override
   Future<Either<Failure, LogisticaCliente>> get(int clientId) async => Either.right(

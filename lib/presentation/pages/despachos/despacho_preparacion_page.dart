@@ -207,22 +207,49 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
     return true;
   }
 
-  Future<void> _guardarRecuento(List<int> productos, {required bool finalizar}) async {
+  /// Lo que se va contando se guarda solo, un envío detrás de otro para que no lleguen cruzados.
+  Future<void> _guardados = Future.value();
+  bool _hayAvance = false;
+
+  void _guardarAvance(List<int> productos) {
+    final numero = _data!.recuentoQueToca.numero;
+    _hayAvance = true;
+    widget.onCambio();
+    _guardados = _guardados.then((_) async {
+      final r = await _repo.guardarVerificacion(widget.saleId, numero: numero, productos: productos, finalizar: false);
+      if (r.isLeft && mounted) _aviso(r.left.message);
+    });
+  }
+
+  Future<void> _salirRecuento() async {
+    setState(() => _enviando = true);
+    await _guardados;
+    if (!mounted) return;
+    if (_hayAvance) {
+      _hayAvance = false;
+      await _cargar();
+    }
+    if (mounted) {
+      setState(() {
+        _recontando = false;
+        _enviando = false;
+      });
+    }
+  }
+
+  Future<void> _finalizarRecuento(List<int> productos) async {
     final toca = _data!.recuentoQueToca;
     setState(() => _enviando = true);
-    final r = await _repo.guardarVerificacion(
-      widget.saleId,
-      numero: toca.numero,
-      productos: productos,
-      finalizar: finalizar,
-    );
+    await _guardados;
+    final r = await _repo.guardarVerificacion(widget.saleId, numero: toca.numero, productos: productos, finalizar: true);
     if (!mounted) return;
     if (r.isLeft) {
       setState(() => _enviando = false);
       _aviso(r.left.message);
       return;
     }
-    showSuccessSnack(context, finalizar ? '${toca.titulo} registrada' : 'Avance guardado');
+    showSuccessSnack(context, '${toca.titulo} registrada');
+    _hayAvance = false;
     widget.onCambio();
     setState(() => _recontando = false);
     await _cargar();
@@ -374,8 +401,8 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
         data: d,
         recuento: recuento,
         enviando: _enviando,
-        onGuardar: _guardarRecuento,
-        onVolver: () => setState(() => _recontando = false),
+        onAvance: _guardarAvance,
+        onFinalizar: _finalizarRecuento,
       );
     } else if (producto != null) {
       cuerpo = DespachoVerificacionView(
@@ -421,7 +448,7 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
       onPopInvokedWithResult: (didPop, _) {
         if (didPop || producto != null) return;
         if (recuento != null) {
-          setState(() => _recontando = false);
+          _salirRecuento();
         } else if (_verPaso1) {
           setState(() => _verPaso1 = false);
         }
@@ -433,7 +460,7 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
               icon: detalle ? Icons.local_shipping_outlined : Icons.inventory_2_outlined,
               tituloCompleto: true,
               title: recuento != null
-                  ? recuento.titulo
+                  ? 'Verificación adicional'
                   : detalle && !_verPaso1
                   ? 'Detalle de despacho'
                   : enEmbalaje
@@ -1014,15 +1041,11 @@ class _FilaProducto extends StatelessWidget {
               ),
               const SizedBox(width: 6),
               p.verificado
-                  ? Icon(Icons.check_circle_outline, color: despachoVerde(context), semanticLabel: 'Confirmado')
+                  ? DespachoCheck(color: despachoVerde(context), etiqueta: 'Confirmado')
                   : Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
               for (final v in verificaciones) ...[
                 const SizedBox(width: 3),
-                Icon(
-                  Icons.check_circle_outline,
-                  color: despachoColorVerificacion(context, v.numero),
-                  semanticLabel: v.titulo,
-                ),
+                DespachoCheck(color: despachoColorVerificacion(context, v.numero), etiqueta: v.titulo),
               ],
             ],
           ],
