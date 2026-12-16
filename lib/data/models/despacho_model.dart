@@ -80,6 +80,7 @@ FilaDespacho filaDespachoFromJson(Map<String, dynamic> j) {
     incidencias: _int(j['incidencias']) ?? 0,
     etapa: _text(j['etapa']) == null ? null : EstadoDespacho.fromKey(_text(j['etapa'])),
     anulado: anulacionFromJson(j['anulado']),
+    verificacionesCompletas: _bool(j['verificacionesCompletas']),
   );
 }
 

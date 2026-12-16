@@ -361,7 +361,7 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
     final conVerificar =
         d != null &&
         d.puedePreparar &&
-        d.verificaciones != null &&
+        d.quedanVerificaciones &&
         const [EstadoDespacho.listo, EstadoDespacho.enCamino].contains(d.estado);
     final recuento = conVerificar && _recontando ? d.recuentoQueToca : null;
     // Ya en el embalaje (paso 2) también se puede volver a la verificación, sin cancelar todo.

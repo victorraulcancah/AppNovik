@@ -606,6 +606,7 @@ class _DespachoCard extends StatelessWidget {
     // Volver a contar los productos antes de que salga (pedido del cliente, 16/12).
     if (lista.puedePreparar &&
         fila.anulado == null &&
+        !fila.verificacionesCompletas &&
         const [EstadoDespacho.listo, EstadoDespacho.enCamino].contains(fila.estado))
       AccionPedido.verificar,
     if (_conIncidencia) AccionPedido.incidencia,

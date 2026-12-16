@@ -144,6 +144,9 @@ class DespachoPreparacion {
     return ultima.finalizada ? DespachoRecuento(numero: ultima.numero + 1) : ultima;
   }
 
+  /// Máximo 3 verificaciones por pedido, contando la de la preparación (pedido del cliente, 16/12).
+  bool get quedanVerificaciones => verificaciones != null && recuentoQueToca.numero <= 3;
+
   /// Preparando y todavía en el paso 1 (se verifican los productos).
   bool get preparando => estado == EstadoDespacho.preparando && paso == 1;
 }

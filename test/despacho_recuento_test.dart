@@ -160,6 +160,20 @@ void main() {
     await _desmontar(tester);
   });
 
+  testWidgets('con la tercera hecha ya no se ofrece otra: el máximo son 3', (tester) async {
+    final repo = _Repo(verificaciones: [
+      {'numero': 2, 'productos': [11, 12], 'por': 'Ricardo S.', 'finalizada': true},
+      {'numero': 3, 'productos': [11, 12], 'por': 'Ricardo S.', 'finalizada': true},
+    ]);
+    await _abrir(tester, repo, verificar: false);
+
+    await tester.tap(find.byTooltip('Más opciones'));
+    await tester.pumpAndSettle();
+    expect(find.text('Registrar incidencia'), findsOneWidget);
+    expect(find.text('Verificación adicional'), findsNothing);
+    await _desmontar(tester);
+  });
+
   testWidgets('con un servidor que todavía no la tiene, no se ofrece', (tester) async {
     await _abrir(tester, _Repo(verificaciones: null), verificar: false);
 

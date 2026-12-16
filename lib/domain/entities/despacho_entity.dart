@@ -155,7 +155,11 @@ class FilaDespacho {
   /// Documento anulado hoy (`null`: vigente). Se ve en su estado, con aviso y sin contar.
   final AnulacionDocumento? anulado;
 
+  /// Ya se hizo la tercera verificación, que es la última.
+  final bool verificacionesCompletas;
+
   const FilaDespacho({
+    this.verificacionesCompletas = false,
     required this.saleId,
     required this.documento,
     required this.fecha,

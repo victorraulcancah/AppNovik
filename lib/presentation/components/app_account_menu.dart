@@ -103,8 +103,9 @@ class AppAccountMenu extends StatelessWidget {
             padding: const EdgeInsets.all(6),
             child: CircleAvatar(
               radius: 18,
-              backgroundColor: scheme.primary,
-              foregroundColor: scheme.onPrimary,
+              // Azul, el de los íconos de "Más" (pedido del cliente, 16/12).
+              backgroundColor: const Color(0xFF2563EB),
+              foregroundColor: Colors.white,
               child: Text(
                 initial,
                 style: const TextStyle(fontWeight: FontWeight.w700),
