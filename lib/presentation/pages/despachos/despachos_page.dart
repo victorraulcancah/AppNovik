@@ -740,7 +740,8 @@ class _DespachoCard extends StatelessWidget {
     ].join(' · ');
     final bultos = f.bultos == null ? null : '${f.bultos} bulto${f.bultos == 1 ? '' : 's'}';
     final detalle = [?f.responsable, ?bultos].join(' · ');
-    final avance = f.estado == EstadoDespacho.preparando && (f.avance?.unidades ?? 0) > 0 ? f.avance : null;
+    // Un anulado no muestra el avance de la preparación: solo "Anulado".
+    final avance = f.anulado == null && f.estado == EstadoDespacho.preparando && (f.avance?.unidades ?? 0) > 0 ? f.avance : null;
     final dato = theme.textTheme.bodyMedium;
     const linea = Padding(padding: EdgeInsets.symmetric(vertical: 10), child: Divider(height: 1));
 
@@ -905,9 +906,9 @@ class _DespachoCard extends StatelessWidget {
                       ],
                       // La orden de despacho, el estado (en "Todos" o en Incidencias), ⚠ y "Devuelto"; el botón a la
                       // derecha. En pantallas angostas o con letra grande, el botón baja a su propia fila.
-                      // De un anulado sin orden ni estado que mostrar, nada.
-                      if (f.anulado == null || f.despacho != null || estadoFiltro == null) linea,
-                      if (f.anulado == null || f.despacho != null || estadoFiltro == null)
+                      // De un anulado sin orden que mostrar, nada: su estado es solo "Anulado" (pedido del cliente, 15/12).
+                      if (f.anulado == null || f.despacho != null) linea,
+                      if (f.anulado == null || f.despacho != null)
                       LayoutBuilder(
                         builder: (context, c) {
                           final insignias = Wrap(
@@ -923,7 +924,7 @@ class _DespachoCard extends StatelessWidget {
                                     () => showOrdenDespacho(context, saleId: f.saleId, despacho: f.despacho!),
                                   ),
                                 // Preparando ya se ve en la barra de avance.
-                                if (estadoFiltro == null && avance == null)
+                                if (estadoFiltro == null && avance == null && f.anulado == null)
                                   EstadoDespachoBadge(estado: f.estado, avance: f.avance),
                                 if (f.incidencias > 0 && f.anulado == null)
                                   Tooltip(
