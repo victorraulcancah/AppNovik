@@ -256,6 +256,7 @@ Future<void> showDocumentoAnulado(
 
 /// Lo que ofrece el ⋮ de un pedido; el nombre de cada una es lo que devuelve [showAccionesPedido].
 enum AccionPedido {
+  verificar(Icons.fact_check_outlined, 'Verificación adicional'),
   incidencia(Icons.warning_amber_rounded, 'Registrar incidencia'),
   retroceder(Icons.undo, 'Volver a preparación'),
   regresar(Icons.undo, 'Regresar a Listo'),
@@ -290,6 +291,11 @@ Future<String?> showAccionesPedido(
 
     Widget accion(AccionPedido a) {
       final (color, fondo, texto) = switch (a) {
+        AccionPedido.verificar => (
+          const Color(0xFF0284C7),
+          dark ? const Color(0x330284C7) : const Color(0xFFE0F2FE),
+          null,
+        ),
         AccionPedido.incidencia => (
           const Color(0xFFD97706),
           dark ? const Color(0x33D97706) : const Color(0xFFFFF7ED),

@@ -88,6 +88,7 @@ ClientRecordEntity clientRecordFromJson(Map<String, dynamic> j) {
     cumple: _date(j['cumple']),
     estado: _bool(j['estado'], fallback: true),
     extranjero: _bool(j['extranjero']),
+    tipoDocumento: _text(j['tipo_documento']),
     credito: _double(j['credito']),
     creditoDisponible: _double(j['credito_disponible_real'] ?? j['credito_disponible']),
     lineaUtilizada: _double(j['linea_utilizada']),
@@ -292,6 +293,8 @@ Map<String, dynamic> clientFormToJson(
   if (f.incluyeBasica) {
     body['tipo'] = f.tipo;
     body['dni_ruc'] = f.dniRuc;
+    // Con el tipo, el servidor saca Persona o Empresa y Extranjero, y revisa el número.
+    if (f.tipoDocumento != null && !f.documentoSinTocar) body['tipo_documento'] = f.tipoDocumento;
     body['name'] = f.name;
     put('last_name', f.lastName);
     // En personas el backend descarta la razón social.

@@ -8,7 +8,7 @@ import '../components/components.dart';
 import '../providers/traslados_por_recibir_provider.dart';
 import '../utils/success_snack.dart';
 
-const _celeste = Color(0xFF0284C7);
+const _celeste = Color(0xFF1D4ED8);
 
 /// "Traslados por recibir" de la web (pedido del cliente, 15/12): el almacén de destino recibe cada traslado completo o
 /// lo rechaza con un comentario; al rechazarlo el stock vuelve al almacén de origen y el comentario queda en el
@@ -246,7 +246,14 @@ class _CampoMotivoState extends State<_CampoMotivo> {
   );
 }
 
-/// Un traslado: documento y fecha, origen → destino, sus productos (se abren al tocarlo) y sus dos acciones.
+/// `GUSTAVO MIRANDA` → `Gustavo Miranda`: la muestra escribe los almacenes y la persona así, y llegan en mayúsculas.
+String _nombrePropio(String texto) => texto
+    .split(' ')
+    .map((p) => p.isEmpty ? p : p[0].toUpperCase() + p.substring(1).toLowerCase())
+    .join(' ');
+
+/// Un traslado, como la muestra del cliente (16/12): documento y fecha, origen → destino, quién lo registró, sus
+/// productos (se abren al tocarlo), los totales y sus dos acciones.
 class _TrasladoCard extends StatelessWidget {
   final TrasladoPorRecibir traslado;
   final String? fecha;
@@ -272,7 +279,29 @@ class _TrasladoCard extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final t = traslado;
-    final tenue = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
+    final oscuro = theme.brightness == Brightness.dark;
+    final azul = oscuro ? const Color(0xFF60A5FA) : const Color(0xFF1D4ED8);
+    final rojo = oscuro ? const Color(0xFFF87171) : const Color(0xFFBE2A2E);
+    final gris = theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant);
+    final fuerte = TextStyle(fontWeight: FontWeight.w700, color: scheme.onSurface);
+    const raya = Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Divider(height: 1));
+    final forma = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
+    final letraBoton = theme.textTheme.labelLarge?.copyWith(fontSize: 15, fontWeight: FontWeight.w600);
+    final sinRechazo = enviando || t.conRecibidos;
+
+    Widget almacen(String rotulo, String nombre, Color color) => Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(rotulo, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+          const SizedBox(height: 3),
+          Text(
+            _nombrePropio(nombre),
+            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, color: color),
+          ),
+        ],
+      ),
+    );
 
     return Material(
       color: scheme.surfaceContainerLowest,
@@ -282,7 +311,7 @@ class _TrasladoCard extends StatelessWidget {
         side: BorderSide(color: scheme.outlineVariant),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -290,75 +319,85 @@ class _TrasladoCard extends StatelessWidget {
               onTap: onToggle,
               borderRadius: BorderRadius.circular(8),
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
+                padding: const EdgeInsets.symmetric(vertical: 12),
                 child: Row(
                   children: [
-                    Icon(abierto ? Icons.expand_more : Icons.chevron_right, size: 20, color: scheme.onSurfaceVariant),
-                    const SizedBox(width: 6),
                     Expanded(
                       child: Text(
                         t.documento,
-                        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w800, color: _celeste),
+                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700, color: azul),
                       ),
                     ),
-                    if (fecha != null) Text(fecha!, style: tenue),
+                    if (fecha != null) Text(fecha!, style: gris),
+                    const SizedBox(width: 8),
+                    Icon(abierto ? Icons.expand_less : Icons.expand_more, size: 22, color: scheme.onSurface),
                   ],
                 ),
               ),
             ),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(t.origen, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyMedium),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Icon(Icons.arrow_forward, size: 16, color: scheme.onSurfaceVariant),
-                ),
-                Expanded(
-                  child: Text(
-                    t.destino,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.end,
-                    style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ],
-            ),
-            if (abierto) ...[
-              const SizedBox(height: 10),
-              Row(
+            Container(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              decoration: BoxDecoration(color: scheme.surfaceContainerLow, borderRadius: BorderRadius.circular(14)),
+              child: Row(
                 children: [
-                  Expanded(child: Text('Registrado por: ${t.registradoPor ?? '-'}', style: tenue)),
-                  const AppStatusBadge(label: 'Pendiente', tone: AppBadgeTone.warning),
+                  almacen('Origen', t.origen, scheme.onSurface),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Icon(Icons.arrow_forward, size: 18, color: scheme.onSurfaceVariant),
+                  ),
+                  almacen('Destino', t.destino, azul),
                 ],
               ),
-              const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Divider(height: 1)),
+            ),
+            if (abierto) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Icon(Icons.person_outline, size: 20, color: scheme.onSurfaceVariant),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(t.registradoPor == null ? '-' : _nombrePropio(shortPersonName(t.registradoPor)), style: gris)),
+                ],
+              ),
+              raya,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [Text('Producto', style: gris), Text('Cantidad', style: gris)],
+              ),
               for (final p in t.productos)
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  padding: const EdgeInsets.only(top: 12),
                   child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(Icons.inventory_2_outlined, size: 22, color: scheme.onSurfaceVariant),
+                      ),
+                      const SizedBox(width: 14),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              p.descripcion,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                              p.codigo,
+                              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
                             ),
-                            Text([p.codigo, if (p.marca != null) p.marca!].join(' · '), style: tenue),
+                            const SizedBox(height: 2),
+                            Text(
+                              [p.categoria ?? p.descripcion, if (p.marca != null) p.marca!].join(' · '),
+                              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                            ),
                           ],
                         ),
                       ),
                       const SizedBox(width: 12),
                       Text(
                         formatQuantity(p.cantidad),
-                        style: theme.textTheme.titleSmall?.copyWith(
+                        style: theme.textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.w800,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
@@ -367,36 +406,55 @@ class _TrasladoCard extends StatelessWidget {
                   ),
                 ),
             ],
-            const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: Divider(height: 1)),
-            Text(
-              'Productos: ${t.productos.length} · Unidades: ${formatQuantity(t.unidades)}',
-              style: tenue,
+            raya,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text.rich(
+                  TextSpan(text: 'Productos: ', children: [TextSpan(text: '${t.productos.length}', style: fuerte)]),
+                  style: gris,
+                ),
+                Text.rich(
+                  TextSpan(text: 'Total unidades: ', children: [TextSpan(text: formatQuantity(t.unidades), style: fuerte)]),
+                  style: gris,
+                ),
+              ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 14),
             Row(
               children: [
                 Expanded(
                   child: Tooltip(
                     message: t.conRecibidos ? 'Ya se recibieron productos de este traslado' : '',
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        style: TextButton.styleFrom(
-                          foregroundColor: scheme.error,
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                        ),
-                        onPressed: enviando || t.conRecibidos ? null : onRechazar,
-                        icon: const Icon(Icons.highlight_off, size: 18),
-                        // Con letra grande se achica en vez de partirse en dos líneas.
-                        label: const FittedBox(fit: BoxFit.scaleDown, child: Text('Rechazar traslado', maxLines: 1)),
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: rojo,
+                        minimumSize: const Size.fromHeight(48),
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        side: BorderSide(color: sinRechazo ? scheme.outlineVariant : rojo.withValues(alpha: 0.35)),
+                        shape: forma,
+                        textStyle: letraBoton,
                       ),
+                      onPressed: sinRechazo ? null : onRechazar,
+                      // Con letra grande se achica en vez de partirse en dos líneas.
+                      child: const FittedBox(fit: BoxFit.scaleDown, child: Text('Rechazar', maxLines: 1)),
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                SizedBox(
-                  width: 120,
-                  child: AppButton(label: 'Recibir', onPressed: enviando ? null : onRecibir),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF1751CF),
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size.fromHeight(48),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      shape: forma,
+                      textStyle: letraBoton,
+                    ),
+                    onPressed: enviando ? null : onRecibir,
+                    child: const FittedBox(fit: BoxFit.scaleDown, child: Text('Recibir traslado', maxLines: 1)),
+                  ),
                 ),
               ],
             ),

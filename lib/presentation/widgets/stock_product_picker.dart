@@ -21,6 +21,10 @@ Future<List<StockProductEntity>> showStockProductPicker(
   required int? warehouseId,
   String confirmLabel = 'Agregar al stock',
 
+  /// Para un traslado: en vez del costo, cada producto muestra lo que hay en el origen y en el destino, y no se
+  /// puede marcar lo que no tiene stock en el origen ni lo que ya está en la lista.
+  TrasladoDelBuscador? traslado,
+
   /// Un texto (por ejemplo, un código de barras escaneado fuera del modal) que se busca apenas se abre.
   String? initialQuery,
 }) async {
@@ -39,7 +43,13 @@ Future<List<StockProductEntity>> showStockProductPicker(
     primaryEnabled: hasSelection,
     child: AppDisposer(
       onDispose: [selection.dispose, hasSelection.dispose],
-      child: _PickerBody(search: search, warehouseId: warehouseId, selection: selection, initialQuery: initialQuery),
+      child: _PickerBody(
+        search: search,
+        warehouseId: warehouseId,
+        traslado: traslado,
+        selection: selection,
+        initialQuery: initialQuery,
+      ),
     ),
     onPrimary: () {
       picked = selection.value.values.toList();
@@ -48,13 +58,26 @@ Future<List<StockProductEntity>> showStockProductPicker(
   return picked;
 }
 
+/// Entre qué almacenes es el traslado que se está armando y qué productos ya están en él.
+typedef TrasladoDelBuscador = ({int from, String fromName, int to, String toName, Set<int> agregados});
+
+bool _sePuedeMarcar(StockProductEntity p, TrasladoDelBuscador? t) =>
+    t == null || (!t.agregados.contains(p.id) && p.existeEn(t.from) && p.stockEn(t.from) > 0);
+
 class _PickerBody extends StatefulWidget {
   final Future<Either<Failure, List<StockProductEntity>>> Function(String text) search;
   final int? warehouseId;
+  final TrasladoDelBuscador? traslado;
   final ValueNotifier<Map<int, StockProductEntity>> selection;
   final String? initialQuery;
 
-  const _PickerBody({required this.search, required this.warehouseId, required this.selection, this.initialQuery});
+  const _PickerBody({
+    required this.search,
+    required this.warehouseId,
+    required this.traslado,
+    required this.selection,
+    this.initialQuery,
+  });
 
   @override
   State<_PickerBody> createState() => _PickerBodyState();
@@ -69,6 +92,14 @@ class _PickerBodyState extends State<_PickerBody> {
   bool _loading = false;
   String? _error;
   List<StockProductEntity> _results = [];
+
+  /// Los que se pueden marcar primero, como en Ventas (cada grupo conserva el orden del servidor).
+  List<StockProductEntity> get _visible => [
+        for (final p in _results)
+          if (_sePuedeMarcar(p, widget.traslado)) p,
+        for (final p in _results)
+          if (!_sePuedeMarcar(p, widget.traslado)) p,
+      ];
 
   @override
   void initState() {
@@ -213,13 +244,15 @@ class _PickerBodyState extends State<_PickerBody> {
     if (_query.isEmpty) return message(Icons.search, 'Escribe para buscar productos');
     if (_results.isEmpty && !_loading) return message(Icons.search_off, 'Sin resultados');
 
+    final visible = _visible;
     return ListView.separated(
-      itemCount: _results.length,
+      itemCount: visible.length,
       separatorBuilder: (_, _) => const SizedBox(height: 10),
       itemBuilder: (context, i) => _ProductCard(
-        key: ValueKey('resultado-${_results[i].id}'),
-        product: _results[i],
+        key: ValueKey('resultado-${visible[i].id}'),
+        product: visible[i],
         warehouseId: widget.warehouseId,
+        traslado: widget.traslado,
         selection: widget.selection,
       ),
     );
@@ -231,9 +264,16 @@ class _PickerBodyState extends State<_PickerBody> {
 class _ProductCard extends StatelessWidget {
   final StockProductEntity product;
   final int? warehouseId;
+  final TrasladoDelBuscador? traslado;
   final ValueNotifier<Map<int, StockProductEntity>> selection;
 
-  const _ProductCard({super.key, required this.product, required this.warehouseId, required this.selection});
+  const _ProductCard({
+    super.key,
+    required this.product,
+    required this.warehouseId,
+    required this.traslado,
+    required this.selection,
+  });
 
   /// "50 unidades", "1 unidad", "12 set": la cantidad con la unidad del producto.
   String _stockWithUnit(double stock) {
@@ -244,7 +284,66 @@ class _ProductCard extends StatelessWidget {
     return '$quantity $unit';
   }
 
+  Widget _bloque(ThemeData theme) {
+    final scheme = theme.colorScheme;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.view_in_ar_outlined, size: 22, color: scheme.onSurfaceVariant),
+        const SizedBox(width: 6),
+        Text(
+          '× ${product.cantidadBloque}',
+          key: const Key('cantidad-unidad'),
+          style: theme.textTheme.titleMedium?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+      ],
+    );
+  }
+
+  /// Abajo, en un traslado (como la muestra del cliente, 15/12): cuánto hay en cada almacén y la caja.
+  Widget _almacenes(ThemeData theme, TrasladoDelBuscador t) {
+    final scheme = theme.colorScheme;
+    Widget uno(String nombre, int id, {bool origen = false}) {
+      final sinStock = origen && (!product.existeEn(id) || product.stockEn(id) <= 0);
+      return Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              nombre,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              sinStock ? 'Sin stock' : _stockWithUnit(product.stockEn(id)),
+              key: ValueKey('stock-${origen ? 'origen' : 'destino'}-${product.id}'),
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: sinStock ? scheme.error : null,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        uno(t.fromName, t.from, origen: true),
+        const SizedBox(width: 8),
+        uno(t.toName, t.to),
+        if ((product.cantidadBloque ?? 0) > 0)
+          Padding(padding: const EdgeInsets.only(left: 8, right: 6), child: _bloque(theme)),
+      ],
+    );
+  }
+
   void _select(bool on) {
+    if (on && !_sePuedeMarcar(product, traslado)) return;
     final next = {...selection.value};
     if (on) {
       next[product.id] = product;
@@ -268,7 +367,12 @@ class _ProductCard extends StatelessWidget {
       valueListenable: selection,
       builder: (context, selected, _) {
         final checked = selected.containsKey(product.id);
-        return Material(
+        final t = traslado;
+        final libre = _sePuedeMarcar(product, t);
+        final marca = product.marca ?? '';
+        return Opacity(
+          opacity: libre ? 1 : 0.55,
+          child: Material(
           color: checked ? scheme.secondaryContainer : scheme.surfaceContainerLowest,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
@@ -276,7 +380,7 @@ class _ProductCard extends StatelessWidget {
           ),
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
-            onTap: () => _select(!checked),
+            onTap: libre ? () => _select(!checked) : null,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(14, 10, 8, 12),
               child: Column(
@@ -296,7 +400,8 @@ class _ProductCard extends StatelessWidget {
                       const SizedBox(width: 8),
                       Padding(
                         padding: const EdgeInsets.only(right: 6),
-                        child: Text(
+                        // En un traslado no interesa cuánto vale: va la marca.
+                        child: t != null ? Text(marca, style: theme.textTheme.bodyMedium) : Text(
                           costo != null && costo > 0 ? formatMoney(costo, symbol: 'S/') : 'Sin costo',
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700,
@@ -328,13 +433,28 @@ class _ProductCard extends StatelessWidget {
                               ),
                             ),
                       const SizedBox(width: 12),
-                      Expanded(child: Text(product.name, style: theme.textTheme.bodyMedium)),
-                      Checkbox(value: checked, onChanged: (v) => _select(v ?? false)),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(product.name, style: theme.textTheme.bodyMedium),
+                            if (t != null && t.agregados.contains(product.id))
+                              Text(
+                                'Ya agregado',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                  fontStyle: FontStyle.italic,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      Checkbox(value: checked, onChanged: libre ? (v) => _select(v ?? false) : null),
                     ],
                   ),
                   const SizedBox(height: 10),
                   // Abajo: lo que hay en el almacén con su unidad y la marca.
-                  Row(
+                  if (t != null) _almacenes(theme, t) else Row(
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -353,13 +473,7 @@ class _ProductCard extends StatelessWidget {
                       // Cuántas piezas trae la unidad de medida: el cubo y "× 4".
                       if ((product.cantidadBloque ?? 0) > 0) ...[
                         const SizedBox(width: 12),
-                        Icon(Icons.view_in_ar_outlined, size: 22, color: scheme.onSurfaceVariant),
-                        const SizedBox(width: 6),
-                        Text(
-                          '× ${product.cantidadBloque}',
-                          key: const Key('cantidad-unidad'),
-                          style: theme.textTheme.titleMedium?.copyWith(color: scheme.onSurfaceVariant),
-                        ),
+                        _bloque(theme),
                       ],
                       const Spacer(),
                       if (product.marca != null && product.marca!.isNotEmpty)
@@ -372,6 +486,7 @@ class _ProductCard extends StatelessWidget {
                 ],
               ),
             ),
+          ),
           ),
         );
       },

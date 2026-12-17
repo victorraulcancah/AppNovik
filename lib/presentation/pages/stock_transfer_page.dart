@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/utils/format.dart';
 import '../../domain/entities/other_document_entity.dart';
 import '../../domain/entities/stock_manage_entity.dart';
 import '../components/components.dart';
@@ -13,7 +11,8 @@ import '../providers/traslados_por_recibir_provider.dart';
 import '../utils/success_snack.dart';
 import 'traslados_por_recibir_page.dart';
 import '../widgets/other_document_modals.dart';
-import '../widgets/stock_product_search.dart';
+import '../widgets/sale_line_card.dart';
+import '../widgets/stock_product_picker.dart';
 
 /// "Transferir Stock" de la web: se elige el almacén de origen y el de destino, se buscan los
 /// productos y cuántas unidades salen de cada uno, y al confirmar se crea el traslado
@@ -102,28 +101,74 @@ class _StockTransferPageState extends State<StockTransferPage> {
     });
   }
 
-  void _add(StockProductEntity product) {
+  /// El buscador de Ventas, con lo que hay en el origen y en el destino. Solo agrega productos con stock en el
+  /// origen, como la web.
+  Future<void> _buscar() async {
     final from = _from;
-    if (from == null) return _snack('Elige primero el almacén de origen');
-    // Como la web: solo se agregan productos que tengan stock en el origen.
-    if (!product.existeEn(from) || product.stockEn(from) <= 0) {
-      return _snack('No hay stock disponible en ${_nameOf(from)}');
-    }
-    final i = _lines.indexWhere((l) => l.product.id == product.id);
-    if (i >= 0 && _lines[i].cantidad + 1 > product.stockEn(from)) {
-      return _snack('Stock insuficiente');
-    }
+    final to = _to;
+    if (from == null || to == null) return;
+    final elegidos = await showStockProductPicker(
+      context,
+      search: context.read<StockProvider>().searchProducts,
+      warehouseId: from,
+      confirmLabel: 'Agregar productos',
+      traslado: (
+        from: from,
+        fromName: _nameOf(from),
+        to: to,
+        toName: _nameOf(to),
+        agregados: {for (final l in _lines) l.product.id},
+      ),
+    );
+    if (!mounted || elegidos.isEmpty) return;
     setState(() {
-      if (i >= 0) {
-        _lines = [
-          for (var j = 0; j < _lines.length; j++)
-            if (j == i) _lines[j].copyWith(cantidad: _lines[j].cantidad + 1) else _lines[j],
-        ];
-      } else {
-        _lines = [..._lines, StockTransferLine(product: product)];
-      }
+      _lines = [
+        ..._lines,
+        for (final p in elegidos)
+          if (!_lines.any((l) => l.product.id == p.id)) StockTransferLine(product: p),
+      ];
     });
-    HapticFeedback.selectionClick();
+  }
+
+  Widget _almacenes(StockProvider stock) {
+    final origen = AppDropdownField<int>(
+      key: ValueKey('origen-$_from'),
+      label: 'Desde',
+      value: _from,
+      items: [
+        for (final w in stock.warehouses)
+          DropdownMenuItem(value: w.id, child: Text(w.name, overflow: TextOverflow.ellipsis)),
+      ],
+      onChanged: _saving ? null : _changeFrom,
+    );
+    final destino = AppDropdownField<int>(
+      key: ValueKey('destino-$_to-$_from'),
+      label: 'Hacia',
+      value: _to,
+      // El destino no puede ser el origen.
+      items: [
+        for (final w in stock.warehouses)
+          if (w.id != _from)
+            DropdownMenuItem(value: w.id, child: Text(w.name, overflow: TextOverflow.ellipsis)),
+      ],
+      onChanged: _saving ? null : (id) => setState(() => _to = id),
+    );
+    // Lado a lado, con la flecha, como la muestra del cliente; con poco ancho o letra grande, uno bajo el otro.
+    final escala = MediaQuery.textScalerOf(context).scale(1);
+    return LayoutBuilder(
+      builder: (context, c) => c.maxWidth / escala < 300
+          ? Column(children: [origen, const SizedBox(height: 12), destino])
+          : Row(
+              children: [
+                Expanded(child: origen),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 6),
+                  child: Icon(Icons.arrow_forward, size: 20),
+                ),
+                Expanded(child: destino),
+              ],
+            ),
+    );
   }
 
   void _change(StockTransferLine line) {
@@ -219,58 +264,34 @@ class _StockTransferPageState extends State<StockTransferPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  AppDropdownField<int>(
-                    key: ValueKey('origen-$_from'),
-                    label: 'Desde',
-                    value: _from,
-                    items: [
-                      for (final w in stock.warehouses)
-                        DropdownMenuItem(
-                          value: w.id,
-                          child: Text(w.name, overflow: TextOverflow.ellipsis),
-                        ),
-                    ],
-                    onChanged: _saving ? null : _changeFrom,
-                  ),
+                  _almacenes(stock),
                   const SizedBox(height: 12),
-                  AppDropdownField<int>(
-                    key: ValueKey('destino-$_to-$_from'),
-                    label: 'Hacia',
-                    value: _to,
-                    // El destino no puede ser el origen.
-                    items: [
-                      for (final w in stock.warehouses)
-                        if (w.id != _from)
-                          DropdownMenuItem(
-                            value: w.id,
-                            child: Text(w.name, overflow: TextOverflow.ellipsis),
-                          ),
-                    ],
-                    onChanged: _saving ? null : (id) => setState(() => _to = id),
-                  ),
-                  const SizedBox(height: 12),
-                  StockProductSearch(
-                    enabled: !_saving,
-                    search: stock.searchProducts,
-                    detail: (p) {
-                      final from = _from;
-                      if (from == null) return '';
-                      final name = _nameOf(from);
-                      return p.existeEn(from)
-                          ? '$name: ${formatQuantity(p.stockEn(from))}'
-                          : 'Sin stock en $name';
-                    },
-                    onPick: _add,
+                  // No se busca hasta saber de qué almacén sale y a cuál va (pedido del cliente, 15/12).
+                  Opacity(
+                    opacity: _from != null && _to != null ? 1 : 0.55,
+                    child: AppPickerField(
+                      key: const ValueKey('buscar-producto'),
+                      label: 'Buscar producto',
+                      value: _from == null
+                          ? 'Elige primero el almacén de origen'
+                          : _to == null
+                          ? 'Elige primero a qué almacén envías'
+                          : 'Producto',
+                      icon: Icons.manage_search,
+                      onTap: _from != null && _to != null && !_saving ? _buscar : null,
+                    ),
                   ),
                 ],
               ),
             ),
             Expanded(
               child: _lines.isEmpty
-                  ? const AppEmptyState(
+                  ? AppEmptyState(
                       icon: Icons.swap_horiz,
                       title: 'Aún no hay productos',
-                      message: 'Busca un producto del almacén de origen y tócalo para transferirlo.',
+                      message: _to == null
+                          ? 'Elige a qué almacén vas a enviar y luego busca los productos.'
+                          : 'Busca los productos del almacén de origen y agrégalos.',
                     )
                   : ListView.separated(
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
@@ -278,13 +299,15 @@ class _StockTransferPageState extends State<StockTransferPage> {
                       separatorBuilder: (_, _) => const SizedBox(height: 12),
                       itemBuilder: (context, i) {
                         final line = _lines[i];
-                        return _TransferLineTile(
+                        return TransferLineCard(
                           key: ValueKey('linea-${line.product.id}'),
                           line: line,
                           considered: _considered(line),
-                          max: _max(line),
+                          from: _from,
+                          fromName: _nameOf(_from),
+                          to: _to,
+                          toName: _nameOf(_to),
                           enabled: !_saving,
-                          originName: _nameOf(_from),
                           onChanged: _change,
                           onRemove: () => _remove(line),
                         );
@@ -370,139 +393,3 @@ class _BotonPorRecibir extends StatelessWidget {
   }
 }
 
-/// Una línea de la transferencia: producto y cantidad (con su máximo en el origen).
-class _TransferLineTile extends StatefulWidget {
-  final StockTransferLine line;
-  final bool considered;
-  final double max;
-  final bool enabled;
-  final String originName;
-  final ValueChanged<StockTransferLine> onChanged;
-  final VoidCallback onRemove;
-
-  const _TransferLineTile({
-    super.key,
-    required this.line,
-    required this.considered,
-    required this.max,
-    required this.enabled,
-    required this.originName,
-    required this.onChanged,
-    required this.onRemove,
-  });
-
-  @override
-  State<_TransferLineTile> createState() => _TransferLineTileState();
-}
-
-class _TransferLineTileState extends State<_TransferLineTile> {
-  late final TextEditingController _cantidad =
-      TextEditingController(text: formatQuantity(widget.line.cantidad));
-
-  @override
-  void didUpdateWidget(_TransferLineTile old) {
-    super.didUpdateWidget(old);
-    // El padre cambió la cantidad (tocó el producto otra vez o ajustó al nuevo origen).
-    final typed = double.tryParse(_cantidad.text.replaceAll(',', '.')) ?? 0;
-    if (widget.line.cantidad != typed && widget.line.cantidad != old.line.cantidad) {
-      _cantidad.text = formatQuantity(widget.line.cantidad);
-    }
-  }
-
-  @override
-  void dispose() {
-    _cantidad.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final p = widget.line.product;
-    final cantidad = widget.line.cantidad;
-
-    String? error;
-    if (widget.considered) {
-      if (cantidad < 1) {
-        error = 'Mínimo 1';
-      } else if (cantidad > widget.max) {
-        error = 'Stock insuficiente (máx. ${formatQuantity(widget.max)})';
-      }
-    }
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 4, 12),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: widget.considered ? scheme.outlineVariant : scheme.error),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        p.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: widget.considered ? null : scheme.error,
-                        ),
-                      ),
-                      Text(
-                        [if (p.codigo.isNotEmpty) p.codigo, if (p.marca != null) p.marca!].join(' · '),
-                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                      ),
-                      if (!widget.considered)
-                        Text(
-                          'No está en ${widget.originName}: no se transfiere',
-                          key: const ValueKey('fuera-del-origen'),
-                          style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Quitar',
-                onPressed: widget.enabled ? widget.onRemove : null,
-                icon: Icon(Icons.delete_outline, color: scheme.error),
-              ),
-            ],
-          ),
-          if (widget.considered) ...[
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: TextField(
-                key: const ValueKey('campo-cantidad'),
-                controller: _cantidad,
-                enabled: widget.enabled,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d{0,7}([.,]\d{0,2})?'))],
-                decoration: InputDecoration(
-                  labelText: 'Cantidad',
-                  helperText: 'Disponible: ${formatQuantity(widget.max)}',
-                  errorText: error,
-                ),
-                onChanged: (text) => widget.onChanged(
-                  widget.line.copyWith(cantidad: double.tryParse(text.replaceAll(',', '.')) ?? 0),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}

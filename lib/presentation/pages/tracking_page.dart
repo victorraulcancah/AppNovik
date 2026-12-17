@@ -427,6 +427,8 @@ class _TrackingPageState extends State<TrackingPage> {
           const SizedBox(height: 10),
           SegmentedButton<_Vista>(
             showSelectedIcon: false,
+            // Pedido del cliente (15/12): a todo el ancho de la tarjeta, con las tres opciones iguales.
+            expandedInsets: EdgeInsets.zero,
             style: const ButtonStyle(
               visualDensity: VisualDensity.compact,
               padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 6)),

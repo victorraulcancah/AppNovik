@@ -1,3 +1,4 @@
+import 'package:app_novik/presentation/widgets/inicio_widgets.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
@@ -1006,16 +1007,22 @@ void main() {
       expect(find.text('S/ 880.50'), findsOneWidget);
     });
 
+    // El nombre del cliente va en su línea, y puede repetirse en otras tarjetas del Inicio: se busca en Mis tareas.
+    Finder enTareas(String texto) => find.descendant(
+          of: find.ancestor(of: find.textContaining('Mis tareas ('), matching: find.byType(InicioSection)),
+          matching: find.text(texto),
+        );
+
     testWidgets('Ejecutivo: Mis tareas filtra por periodo (hoy no incluye las de la semana siguiente)', (tester) async {
       await pump(tester);
 
       // Hoy: la de hoy y la vencida; la del 03/11 es de la semana siguiente.
       expect(find.text('Mis tareas (2)'), findsOneWidget);
-      expect(find.text('Llamar – MARTA SAC'), findsOneWidget);
-      expect(find.text('Visita – JUAN EIRL'), findsOneWidget);
+      expect(enTareas('MARTA SAC'), findsOneWidget);
+      expect(enTareas('JUAN EIRL'), findsOneWidget);
       expect(find.text('Hoy 15:30'), findsOneWidget);
       expect(find.text('Vencida 29/10'), findsOneWidget);
-      expect(find.text('WhatsApp – LUCIA SAC'), findsNothing);
+      expect(enTareas('LUCIA SAC'), findsNothing);
     });
 
     testWidgets('Ejecutivo: el filtro por tipo deja solo ese tipo', (tester) async {
@@ -1026,8 +1033,8 @@ void main() {
       await tester.tap(find.text('Visitas (1)'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Visita – JUAN EIRL'), findsOneWidget);
-      expect(find.text('Llamar – MARTA SAC'), findsNothing);
+      expect(enTareas('JUAN EIRL'), findsOneWidget);
+      expect(enTareas('MARTA SAC'), findsNothing);
     });
 
     testWidgets('Ejecutivo: los cumpleaños marcan el de hoy y el que ya pasó', (tester) async {

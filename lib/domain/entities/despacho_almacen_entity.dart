@@ -49,6 +49,28 @@ class DespachoProductoPreparacion {
   int get verificadas => verificado ? unidades : math.min(series.length, unidades);
 }
 
+/// Una verificación adicional del pedido (pedido del cliente, 16/12): con el pedido Listo o En camino, almacén vuelve
+/// a contar los productos por seguridad. La primera es la de la preparación.
+class DespachoRecuento {
+  /// 2 = segunda, 3 = tercera…
+  final int numero;
+
+  /// Líneas de la venta (`product_sale.id`) ya contadas.
+  final Set<int> productos;
+
+  /// Quien la finalizó (o, a medias, quien la empezó), "Gustavo M.".
+  final String? por;
+  final bool finalizada;
+
+  const DespachoRecuento({required this.numero, this.productos = const {}, this.por, this.finalizada = false});
+
+  String get titulo => switch (numero) {
+    2 => 'Segunda verificación',
+    3 => 'Tercera verificación',
+    _ => '$numero.ª verificación',
+  };
+}
+
 /// Paso 1 de almacén (`GET /gestion-despachos/{saleId}/preparacion`).
 class DespachoPreparacion {
   final int saleId;
@@ -87,8 +109,12 @@ class DespachoPreparacion {
   /// El documento se anuló: no se sigue con él.
   final AnulacionDocumento? anulado;
 
+  /// Las verificaciones adicionales, por orden; `null` si el servidor todavía no las tiene.
+  final List<DespachoRecuento>? verificaciones;
+
   const DespachoPreparacion({
     this.anulado,
+    this.verificaciones,
     this.codigo,
     this.esChofer = false,
     this.indicaciones,
@@ -110,6 +136,13 @@ class DespachoPreparacion {
   int get totalUnidades => productos.fold(0, (s, p) => s + p.unidades);
   int get totalVerificadas => productos.fold(0, (s, p) => s + p.verificadas);
   bool get todosConfirmados => productos.isNotEmpty && productos.every((p) => p.verificado);
+
+  /// La verificación adicional que toca: la que quedó a medias o la siguiente.
+  DespachoRecuento get recuentoQueToca {
+    final ultima = verificaciones?.lastOrNull;
+    if (ultima == null) return const DespachoRecuento(numero: 2);
+    return ultima.finalizada ? DespachoRecuento(numero: ultima.numero + 1) : ultima;
+  }
 
   /// Preparando y todavía en el paso 1 (se verifican los productos).
   bool get preparando => estado == EstadoDespacho.preparando && paso == 1;

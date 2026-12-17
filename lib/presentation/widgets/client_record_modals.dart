@@ -77,7 +77,7 @@ Future<bool?> showClientDetail(
     paneId: c.id,
     keepPaneOpen: canEdit,
     title: c.displayName,
-    subtitle: [c.esEmpresa ? 'RUC' : 'DNI', c.dniRuc].join(' '),
+    subtitle: [c.etiquetaDocumento, c.dniRuc].join(' '),
     icon: c.esEmpresa ? Icons.business_outlined : Icons.person_outline,
     primaryLabel: canEdit ? 'Editar' : null,
     secondaryLabel: 'Cerrar',
@@ -90,7 +90,7 @@ Future<bool?> showClientDetail(
           children: [
             AppDetailRow(label: 'Código', value: c.codigo),
             AppDetailRow(label: 'Tipo', value: c.esEmpresa ? 'Empresa' : 'Persona'),
-            AppDetailRow(label: c.esEmpresa ? 'RUC' : 'DNI', value: c.dniRuc),
+            AppDetailRow(label: c.etiquetaDocumento, value: c.dniRuc),
             if (c.esEmpresa) AppDetailRow(label: 'Razón social', value: c.razonSocial),
             AppDetailRow(
               label: c.esEmpresa ? 'Contacto' : 'Nombre',

@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import '../../core/errors/failures.dart';
 import '../../core/utils/either.dart';
 import '../entities/client_record_entity.dart';
+import '../entities/documento_cliente.dart';
 import '../repositories/client_record_repository.dart';
 import 'client_usecases.dart' show CreateClientUseCase;
 
@@ -59,10 +60,16 @@ class SaveClientUseCase {
   static String? validate(ClientFormEntity f, {required bool editing, String? originalEmail}) {
     if (f.incluyeBasica) {
       final doc = f.dniRuc.trim();
-      if (!editing || doc.isNotEmpty) {
-        if (doc.isEmpty) return f.esEmpresa ? 'El RUC es obligatorio' : 'El DNI es obligatorio';
-        if (!RegExp(r'^\d+$').hasMatch(doc) || doc.length != (f.esEmpresa ? 11 : 8)) {
-          return f.esEmpresa ? 'El RUC debe tener 11 dígitos' : 'El DNI debe tener 8 dígitos';
+      final regla = tiposDocumentoCliente[f.tipoDocumento];
+      if (!(editing && f.documentoSinTocar) && (!editing || doc.isNotEmpty)) {
+        if (regla != null) {
+          if (doc.isEmpty) return 'El ${regla.nombre} es obligatorio';
+          if (!regla.valido.hasMatch(doc)) return regla.mensaje;
+        } else {
+          if (doc.isEmpty) return f.esEmpresa ? 'El RUC es obligatorio' : 'El DNI es obligatorio';
+          if (!RegExp(r'^\d+$').hasMatch(doc) || doc.length != (f.esEmpresa ? 11 : 8)) {
+            return f.esEmpresa ? 'El RUC debe tener 11 dígitos' : 'El DNI debe tener 8 dígitos';
+          }
         }
       }
       if (!editing) {
@@ -131,6 +138,8 @@ class SaveClientUseCase {
       email: form.email.trim(),
       giro: clean(form.giro),
       extranjero: form.extranjero,
+      tipoDocumento: form.tipoDocumento,
+      documentoSinTocar: form.documentoSinTocar,
       estado: form.estado,
       departmentId: form.departmentId,
       provinceId: form.provinceId,

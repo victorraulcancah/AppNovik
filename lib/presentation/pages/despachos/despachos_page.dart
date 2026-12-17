@@ -580,6 +580,10 @@ class _DespachoCard extends StatelessWidget {
       case 'waze':
       case 'maps':
         return abrirRutaDespacho(context, f.ruta!, waze: key == 'waze');
+      case 'verificar':
+        if (await openDespachoPreparacion(context, saleId: f.saleId, documento: f.documento, verificar: true)) {
+          await p.refresh();
+        }
       case 'incidencia':
         await showRegistrarIncidencia(context, saleId: f.saleId, documento: f.documento);
         // Como la web: se recarga siempre, por si se registró una (el pedido pasa a "Incidencias").
@@ -599,6 +603,11 @@ class _DespachoCard extends StatelessWidget {
   /// Lo del ⋮, como en la web: Registrar incidencia, y Devolver para corrección o Regresar a Listo según el estado.
   /// Sin "Información de despacho" ni "Ver productos": repetían lo que abre el ojito (pedido del cliente).
   List<AccionPedido> get _acciones => [
+    // Volver a contar los productos antes de que salga (pedido del cliente, 16/12).
+    if (lista.puedePreparar &&
+        fila.anulado == null &&
+        const [EstadoDespacho.listo, EstadoDespacho.enCamino].contains(fila.estado))
+      AccionPedido.verificar,
     if (_conIncidencia) AccionPedido.incidencia,
     if (lista.puedePreparar && fila.estado == EstadoDespacho.enCamino) AccionPedido.regresar,
     if (lista.puedePreparar && fila.estado == EstadoDespacho.porPreparar) AccionPedido.devolver,

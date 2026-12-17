@@ -277,18 +277,22 @@ class _TasksSectionState extends State<_TasksSection> {
               ),
             )
           else
-            for (final t in visible)
+            for (final (i, t) in visible.indexed) ...[
+              if (i > 0) Divider(height: 1, color: scheme.outlineVariant.withValues(alpha: 0.5)),
               _TaskRow(
                 task: t,
                 now: widget.now,
                 onTap: widget.onOpenTask == null ? null : () => widget.onOpenTask!(t),
               ),
+            ],
         ],
       ),
     );
   }
 }
 
+/// Una tarea, en dos líneas (muestra del cliente, 15/12): el cliente arriba; abajo, por dónde se le contacta y, a la
+/// derecha, cuándo. En una sola línea se juntaban y el nombre se cortaba.
 class _TaskRow extends StatelessWidget {
   final TaskEntity task;
   final DateTime now;
@@ -301,39 +305,61 @@ class _TaskRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final type = contactType(task.tipo);
+    final icon = switch (task.tipo) {
+      'whatsapp' => Icons.chat_bubble_outline,
+      'visita' => Icons.location_on_outlined,
+      'llamada' => Icons.call_outlined,
+      'correo' => Icons.mail_outline,
+      _ => type.icon,
+    };
     final row = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: 10),
       child: Row(
         children: [
-          Icon(type.icon, size: 18, color: type.color),
-          const SizedBox(width: 10),
+          Icon(icon, size: 22, color: type.color),
+          const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              '${type.short} – ${task.cliente}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Entero, hasta el último apellido: si no entra, baja de línea (pedido del cliente, 16/12: sin "…").
+                Text(task.cliente, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 3),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        type.short,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      taskWhen(task, now),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: task.vencida
+                            ? (theme.brightness == Brightness.dark ? const Color(0xFFF87171) : const Color(0xFF991B1B))
+                            : scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
-          const SizedBox(width: 8),
-          Text(
-            taskWhen(task, now),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: task.vencida ? const Color(0xFFEF4444) : theme.colorScheme.onSurfaceVariant,
-              fontWeight: task.vencida ? FontWeight.w700 : null,
-            ),
-          ),
-          if (onTap != null) Icon(Icons.chevron_right, size: 18, color: theme.colorScheme.outline),
+          if (onTap != null) ...[
+            const SizedBox(width: 6),
+            Icon(Icons.chevron_right, size: 20, color: scheme.onSurfaceVariant),
+          ],
         ],
       ),
     );
     if (onTap == null) return row;
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: onTap,
-      child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 44), child: Center(child: row)),
-    );
+    return InkWell(borderRadius: BorderRadius.circular(8), onTap: onTap, child: row);
   }
 }
 

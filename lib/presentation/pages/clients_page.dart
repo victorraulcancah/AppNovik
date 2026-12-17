@@ -143,6 +143,7 @@ class _ClientsPageState extends State<ClientsPage> {
       addresses: editing ? _can('clientes.update.direcciones') : _can('clientes.store'),
       contacts: editing ? _can('clientes.update.contactos') : _can('clientes.store'),
       conditions: _can('clientes.condiciones-de-venta') || _hasRole('Ceo Empresa'),
+      logistics: editing && _can('clientes.update'),
       onlySeller: provider.isOnlySeller,
       defaultExecutiveId: canBeExecutive ? provider.userId : null,
     );
@@ -391,7 +392,7 @@ class _ClientsPageState extends State<ClientsPage> {
     // Un dato por renglón y con su nombre: RUC (DNI en una persona), código de cliente, departamento,
     // teléfono y ejecutivo.
     final lines = [
-      '${c.esEmpresa ? 'RUC' : 'DNI'}: ${c.dniRuc}',
+      '${c.etiquetaDocumento}: ${c.dniRuc}',
       if (c.codigo != null) 'Cód. cliente: ${c.codigo}',
       if (c.departmentName != null) 'Departamento: ${c.departmentName}',
       if (canSeePhone && c.telefono != null) 'Teléfono: ${c.telefono}',

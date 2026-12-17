@@ -15,6 +15,7 @@ import 'despacho_acciones.dart';
 import 'despacho_almacen_comun.dart';
 import 'despacho_embalaje_view.dart';
 import 'despacho_incidencia_sheet.dart';
+import 'despacho_recuento_view.dart';
 import 'despacho_tema.dart';
 import 'despacho_verificacion_view.dart';
 import 'despachos_page.dart' show nombreEInicial;
@@ -24,11 +25,23 @@ import 'despachos_page.dart' show nombreEInicial;
 /// cámara), el embalaje (bultos, peso, guía y etiquetas), la salida, la entrega y el historial de pasos.
 ///
 /// Devuelve `true` si algo cambió, para que la lista se recargue.
-Future<bool> openDespachoPreparacion(BuildContext context, {required int saleId, required String documento}) async {
+///
+/// Con [verificar] abre directo la verificación adicional (desde el ⋮ de la lista).
+Future<bool> openDespachoPreparacion(
+  BuildContext context, {
+  required int saleId,
+  required String documento,
+  bool verificar = false,
+}) async {
   var cambio = false;
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => DespachoPreparacionPage(saleId: saleId, documento: documento, onCambio: () => cambio = true),
+      builder: (_) => DespachoPreparacionPage(
+        saleId: saleId,
+        documento: documento,
+        verificar: verificar,
+        onCambio: () => cambio = true,
+      ),
     ),
   );
   return cambio;
@@ -45,7 +58,16 @@ class DespachoPreparacionPage extends StatefulWidget {
   /// Algo cambió en el servidor (la lista tendrá que recargarse).
   final VoidCallback onCambio;
 
-  const DespachoPreparacionPage({super.key, required this.saleId, required this.documento, required this.onCambio});
+  /// Abre directo la verificación adicional.
+  final bool verificar;
+
+  const DespachoPreparacionPage({
+    super.key,
+    required this.saleId,
+    required this.documento,
+    required this.onCambio,
+    this.verificar = false,
+  });
 
   @override
   State<DespachoPreparacionPage> createState() => _DespachoPreparacionPageState();
@@ -61,6 +83,9 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
 
   /// Producto abierto en la verificación (`product_sale_id`).
   int? _abierto;
+
+  /// Volviendo a contar los productos (segunda verificación, tercera…).
+  late bool _recontando = widget.verificar;
 
   /// En el paso 2, volver a ver la lista de productos del paso 1 (pedido del cliente: ver los códigos y las series).
   bool _verPaso1 = false;
@@ -182,6 +207,28 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
     return true;
   }
 
+  Future<void> _guardarRecuento(List<int> productos, {required bool finalizar}) async {
+    final toca = _data!.recuentoQueToca;
+    setState(() => _enviando = true);
+    final r = await _repo.guardarVerificacion(
+      widget.saleId,
+      numero: toca.numero,
+      productos: productos,
+      finalizar: finalizar,
+    );
+    if (!mounted) return;
+    if (r.isLeft) {
+      setState(() => _enviando = false);
+      _aviso(r.left.message);
+      return;
+    }
+    showSuccessSnack(context, finalizar ? '${toca.titulo} registrada' : 'Avance guardado');
+    widget.onCambio();
+    setState(() => _recontando = false);
+    await _cargar();
+    if (mounted) setState(() => _enviando = false);
+  }
+
   Future<void> _cancelar() async {
     final si = await showAppModal(
       context,
@@ -260,6 +307,8 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
     );
     if (!mounted) return;
     switch (key) {
+      case 'verificar':
+        setState(() => _recontando = true);
       case 'incidencia':
         await _incidencia();
       case 'retroceder':
@@ -282,6 +331,12 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
                 [EstadoDespacho.preparando, EstadoDespacho.listo, EstadoDespacho.enCamino].contains(d.estado) ||
             d.esChofer && d.estado == EstadoDespacho.enCamino);
     final conCancelar = d != null && d.puedePreparar && d.estado == EstadoDespacho.preparando;
+    final conVerificar =
+        d != null &&
+        d.puedePreparar &&
+        d.verificaciones != null &&
+        const [EstadoDespacho.listo, EstadoDespacho.enCamino].contains(d.estado);
+    final recuento = conVerificar && _recontando ? d.recuentoQueToca : null;
     // Ya en el embalaje (paso 2) también se puede volver a la verificación, sin cancelar todo.
     final conRetroceder = d != null && conCancelar && d.paso == 2;
     // Ya embalado: "Detalle de despacho" (diseño del cliente).
@@ -313,6 +368,15 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
               action: AppButton(label: 'Reintentar', icon: Icons.refresh, onPressed: _cargar),
             )
           : const Padding(key: ValueKey('cargando'), padding: EdgeInsets.all(16), child: AppSkeletonDetail(rows: 8));
+    } else if (recuento != null) {
+      cuerpo = DespachoRecuentoView(
+        key: ValueKey('recuento-${recuento.numero}'),
+        data: d,
+        recuento: recuento,
+        enviando: _enviando,
+        onGuardar: _guardarRecuento,
+        onVolver: () => setState(() => _recontando = false),
+      );
     } else if (producto != null) {
       cuerpo = DespachoVerificacionView(
         key: ValueKey('producto-${producto.productSaleId}'),
@@ -353,9 +417,14 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
 
     final pantalla = PopScope(
       // La flecha del sistema vuelve al embalaje si se estaba viendo el paso 1; la verificación tiene la suya.
-      canPop: !_verPaso1 && producto == null,
+      canPop: !_verPaso1 && producto == null && recuento == null,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && producto == null && _verPaso1) setState(() => _verPaso1 = false);
+        if (didPop || producto != null) return;
+        if (recuento != null) {
+          setState(() => _recontando = false);
+        } else if (_verPaso1) {
+          setState(() => _verPaso1 = false);
+        }
       },
       child: Scaffold(
         body: Column(
@@ -363,22 +432,25 @@ class _DespachoPreparacionPageState extends State<DespachoPreparacionPage> {
             AppPageHeader(
               icon: detalle ? Icons.local_shipping_outlined : Icons.inventory_2_outlined,
               tituloCompleto: true,
-              title: detalle && !_verPaso1
+              title: recuento != null
+                  ? recuento.titulo
+                  : detalle && !_verPaso1
                   ? 'Detalle de despacho'
                   : enEmbalaje
                   ? 'Despacho'
                   : 'Preparación de despacho',
-              subtitle: detalle && !_verPaso1
+              subtitle: detalle && (!_verPaso1 || recuento != null)
                   ? [d.documento, d.codigo].whereType<String>().join(' · ')
                   : '${d?.documento ?? widget.documento}$pasoTexto',
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (conIncidencia || conCancelar)
+                  if ((conIncidencia || conCancelar || conVerificar) && recuento == null)
                     IconButton(
                       tooltip: 'Más opciones',
                       icon: const Icon(Icons.more_vert),
                       onPressed: () => _panel([
+                        if (conVerificar) AccionPedido.verificar,
                         if (conIncidencia) AccionPedido.incidencia,
                         if (conRetroceder) AccionPedido.retroceder,
                         if (conCancelar) AccionPedido.cancelar,
@@ -834,6 +906,10 @@ class _ListaState extends State<_Lista> with WidgetsBindingObserver {
                       for (final p in productos)
                         _FilaProducto(
                           producto: p,
+                          verificaciones: [
+                            for (final v in data.verificaciones ?? const <DespachoRecuento>[])
+                              if (v.finalizada && v.productos.contains(p.productSaleId)) v,
+                          ],
                           porPreparar: porPreparar,
                           onTap: porPreparar ? null : () => onAbrir(p),
                           ultima: identical(p, productos.last),
@@ -863,11 +939,20 @@ class _ListaState extends State<_Lista> with WidgetsBindingObserver {
 
 class _FilaProducto extends StatelessWidget {
   final DespachoProductoPreparacion producto;
+
+  /// Las verificaciones adicionales en las que ya se contó: un check más por cada una, de su color.
+  final List<DespachoRecuento> verificaciones;
   final bool porPreparar;
   final VoidCallback? onTap;
   final bool ultima;
 
-  const _FilaProducto({required this.producto, required this.porPreparar, required this.onTap, required this.ultima});
+  const _FilaProducto({
+    required this.producto,
+    required this.verificaciones,
+    required this.porPreparar,
+    required this.onTap,
+    required this.ultima,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -931,6 +1016,14 @@ class _FilaProducto extends StatelessWidget {
               p.verificado
                   ? Icon(Icons.check_circle_outline, color: despachoVerde(context), semanticLabel: 'Confirmado')
                   : Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+              for (final v in verificaciones) ...[
+                const SizedBox(width: 3),
+                Icon(
+                  Icons.check_circle_outline,
+                  color: despachoColorVerificacion(context, v.numero),
+                  semanticLabel: v.titulo,
+                ),
+              ],
             ],
           ],
         ),

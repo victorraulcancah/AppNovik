@@ -10,7 +10,11 @@ import 'package:app_novik/data/datasources/theme_local_datasource.dart';
 import 'package:app_novik/data/models/client_record_model.dart';
 import 'package:app_novik/domain/entities/client_form_entity.dart';
 import 'package:app_novik/domain/entities/client_record_entity.dart';
+import 'package:app_novik/domain/entities/cliente_logistica_entity.dart';
 import 'package:app_novik/domain/entities/company_entity.dart';
+import 'package:app_novik/domain/entities/despacho_info_entity.dart';
+import 'package:app_novik/domain/repositories/cliente_logistica_repository.dart';
+import 'package:app_novik/data/models/despacho_info_model.dart';
 import 'package:app_novik/domain/entities/sale_entity.dart';
 import 'package:app_novik/domain/entities/saved_credentials_entity.dart';
 import 'package:app_novik/domain/entities/session_context_entity.dart';
@@ -999,15 +1003,15 @@ void main() {
       await tester.enterText(find.widgetWithText(TextFormField, 'Nombre'), 'Ana');
       await tester.enterText(find.widgetWithText(TextFormField, 'Correo'), 'ana@acme.pe');
 
-      await tester.tap(find.byType(DropdownButtonFormField<String>).at(0));
+      await tester.tap(find.byType(DropdownButtonFormField<String>).at(1));
       await tester.pumpAndSettle();
       await tester.tap(find.text('LIMA').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>).at(1));
+      await tester.tap(find.byType(DropdownButtonFormField<String>).at(2));
       await tester.pumpAndSettle();
       await tester.tap(find.text('PROVINCIA 15').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButtonFormField<String>).at(2));
+      await tester.tap(find.byType(DropdownButtonFormField<String>).at(3));
       await tester.pumpAndSettle();
       await tester.tap(find.text('DISTRITO 1501').last);
       await tester.pumpAndSettle();
@@ -1103,6 +1107,189 @@ void main() {
 
       expect(find.text('El Cliente ya existe'), findsOneWidget);
       expect(find.text('Editar cliente'), findsOneWidget);
+    });
+
+    group('tipo de documento', () {
+      const permisos = {'clientes.index', 'clientes.update', 'clientes.update.informacion-basica'};
+
+      Future<_FakeRecordRepository> abrir(WidgetTester tester) async {
+        _tall(tester);
+        final repo = await _pump(tester, permisos);
+        await tester.tap(find.byIcon(Icons.edit_outlined).first);
+        await tester.pumpAndSettle();
+        return repo;
+      }
+
+      testWidgets('ya no hay Persona / Empresa ni la marca Extranjero: se elige DNI, carné, pasaporte o RUC', (tester) async {
+        await abrir(tester);
+
+        expect(find.text('Extranjero'), findsNothing);
+        expect(find.byType(SegmentedButton<String>), findsNothing);
+        expect(find.text('Tipo de documento'), findsOneWidget);
+        await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+        await tester.pumpAndSettle();
+        for (final tipo in ['DNI', 'Carné de extranjería', 'Pasaporte', 'RUC']) {
+          expect(find.text(tipo), findsWidgets);
+        }
+      });
+
+      testWidgets('con pasaporte se escriben letras y números, sin lupa, y se manda el tipo', (tester) async {
+        final repo = await abrir(tester);
+
+        await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Pasaporte').last);
+        await tester.pumpAndSettle();
+
+        final campo = find.byKey(const Key('cliente-documento'));
+        expect(tester.widget<TextField>(campo).controller!.text, isEmpty);
+        expect(find.descendant(of: campo, matching: find.byIcon(Icons.search)), findsNothing);
+
+        await tester.enterText(campo, 'ab-123456');
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+        await tester.pumpAndSettle();
+
+        final form = repo.saves.single.form;
+        expect(form.dniRuc, 'AB123456');
+        expect(form.tipoDocumento, 'pasaporte');
+        expect(form.extranjero, isTrue);
+        expect(clientFormToJson(form, companyId: 1, editing: true)['tipo_documento'], 'pasaporte');
+      });
+
+      testWidgets('un número que no cumple su tipo no se guarda', (tester) async {
+        final repo = await abrir(tester);
+
+        await tester.enterText(find.byKey(const Key('cliente-documento')), '1234');
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+        await tester.pumpAndSettle();
+
+        expect(repo.saves, isEmpty);
+        expect(find.text('El DNI debe tener 8 dígitos'), findsWidgets);
+      });
+
+      testWidgets('sin tocar el documento se guarda como estaba, sin mandar el tipo', (tester) async {
+        final repo = await abrir(tester);
+
+        await tester.enterText(find.widgetWithText(TextFormField, 'Nombre'), 'Ana María');
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+        await tester.pumpAndSettle();
+
+        final form = repo.saves.single.form;
+        expect(form.documentoSinTocar, isTrue);
+        expect(clientFormToJson(form, companyId: 1, editing: true).containsKey('tipo_documento'), isFalse);
+      });
+
+      test('el tipo de un cliente antiguo se deduce como en la web, y el guardado manda', () {
+        expect(clientRecordFromJson({..._clientJson(), 'dni_ruc': '702279308', 'extranjero': true}).etiquetaDocumento, 'C. E.');
+        expect(clientRecordFromJson(_clientJson()).etiquetaDocumento, 'DNI');
+        expect(clientRecordFromJson(_clientJson(tipo: 'e')).etiquetaDocumento, 'RUC');
+        expect(clientRecordFromJson({..._clientJson(), 'tipo_documento': 'pasaporte'}).etiquetaDocumento, 'Pasaporte');
+      });
+    });
+
+    group('Logística', () {
+      const permisos = {'clientes.index', 'clientes.update', 'clientes.update.informacion-basica'};
+
+      Future<_FakeRecordRepository> abrir(WidgetTester tester, _FakeLogistica logistica) async {
+        _tall(tester);
+        final repo = await _pump(tester, permisos, logistica: logistica);
+        await tester.tap(find.byIcon(Icons.edit_outlined).first);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Logística'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Logística'));
+        await tester.pumpAndSettle();
+        return repo;
+      }
+
+      testWidgets('sin nada guardado viene con los datos del cliente, y abrirla no enciende Guardar', (tester) async {
+        await abrir(tester, _FakeLogistica());
+
+        expect(find.text('Modalidad habitual'), findsOneWidget);
+        expect(find.text('Agencia de transporte'), findsOneWidget);
+        expect(find.widgetWithText(TextFormField, 'ANA PÉREZ'), findsOneWidget);
+        expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Guardar')).onPressed, isNull);
+      });
+
+      testWidgets('se guarda con el Guardar del cliente, solo lo de la modalidad elegida', (tester) async {
+        final logistica = _FakeLogistica();
+        final repo = await abrir(tester, logistica);
+
+        await tester.enterText(find.widgetWithText(TextFormField, 'Teléfono de contacto'), '999888777');
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+        await tester.pumpAndSettle();
+
+        final (id, datos) = logistica.guardados.single;
+        expect(id, 1);
+        expect(datos['modalidad'], 'agencia');
+        expect(datos['receptor_nombre'], 'ANA PÉREZ');
+        expect(datos['receptor_tipo_documento'], 'dni');
+        expect(datos['receptor_documento'], '12345678');
+        expect(datos['receptor_telefono'], '999888777');
+        expect(datos['entrega_agencia'], 'recojo');
+        expect(datos['pago_flete'], 'destino');
+        expect(datos.containsKey('direccion'), isFalse);
+        expect(datos.containsKey('warehouse_id'), isFalse);
+        expect(repo.saves, hasLength(1));
+      });
+
+      testWidgets('con delivery aparece la dirección de entrega, con la del cliente', (tester) async {
+        final logistica = _FakeLogistica()..preferencia = {'modalidad': 'delivery'};
+        await abrir(tester, logistica);
+
+        expect(find.text('Dirección de entrega'), findsWidgets);
+        expect(find.widgetWithText(TextFormField, 'AV. UNO 123'), findsOneWidget);
+        expect(find.text('Agencia de transporte'), findsNothing);
+      });
+
+      testWidgets('quienes ya recibieron se eligen con un toque y se pueden quitar de la lista', (tester) async {
+        final logistica = _FakeLogistica()
+          ..receptores = [
+            {'id': 4, 'nombre': 'LUIS SOTO', 'tipo_documento': 'ce', 'documento': '001234567', 'telefono': '911'},
+          ];
+        await abrir(tester, logistica);
+
+        await tester.tap(find.text('LUIS SOTO'));
+        await tester.pumpAndSettle();
+        expect(find.widgetWithText(TextFormField, 'LUIS SOTO'), findsOneWidget);
+        expect(find.text('Carné de extranjería'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Quitar de la lista'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Quitar'));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const ValueKey('receptor-4')), findsNothing);
+      });
+
+      testWidgets('si el servidor no deja guardarla, se dice por qué y no se guarda el cliente', (tester) async {
+        final logistica = _FakeLogistica()..falla = const ValidationFailure('La sucursal no es de esa agencia');
+        final repo = await abrir(tester, logistica);
+
+        await tester.enterText(find.widgetWithText(TextFormField, 'Teléfono de contacto'), '999888777');
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Logística: La sucursal no es de esa agencia'), findsOneWidget);
+        expect(find.text('Editar cliente'), findsOneWidget);
+        expect(repo.saves, isEmpty);
+      });
+
+      testWidgets('sin clientes.update no hay pestaña, y al crear tampoco', (tester) async {
+        _tall(tester);
+        await _pump(tester, const {'clientes.index', 'clientes.store'}, logistica: _FakeLogistica());
+        await tester.tap(find.text('Acciones'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Crear cliente'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Información adicional'), findsOneWidget);
+        expect(find.text('Logística'), findsNothing);
+      });
     });
 
     testWidgets('el panel de filtros aplica tipo, estado y categoría', (tester) async {
@@ -1365,6 +1552,55 @@ AuthProvider _auth(SessionContextEntity session) {
   )..session = session;
 }
 
+class _FakeLogistica implements ClienteLogisticaRepository {
+  Map<String, dynamic>? preferencia;
+  List<Map<String, dynamic>> receptores = [];
+  final guardados = <(int, Map<String, dynamic>)>[];
+  Failure? falla;
+
+  @override
+  Future<Either<Failure, LogisticaCliente>> get(int clientId) async => Either.right(
+        logisticaClienteFromJson({
+          'preferencia': preferencia,
+          'receptores': receptores,
+          'cliente': {
+            'nombre': 'ANA PÉREZ',
+            'documento': '12345678',
+            'telefono': '+51987654321',
+            'department_id': '15',
+            'province_id': '1501',
+            'district_id': '150101',
+            'direccion': 'AV. UNO 123',
+          },
+          'agencias': [
+            {
+              'id': 3,
+              'nombre': 'SHALOM',
+              'sucursales': [
+                {'id': 7, 'agencia_id': 3, 'tipo': 'destino', 'nombre': 'AREQUIPA CENTRO'},
+              ],
+            },
+          ],
+          'almacenes': [
+            {'id': 5, 'name': 'TIENDA LIMA'},
+          ],
+        }),
+      );
+
+  @override
+  Future<Either<Failure, void>> guardar(int clientId, Map<String, dynamic> datos) async {
+    if (falla != null) return Either.left(falla!);
+    guardados.add((clientId, datos));
+    return Either.rightVoid();
+  }
+
+  @override
+  Future<Either<Failure, List<ReceptorCliente>>> quitarReceptor(int clientId, int receptorId) async {
+    receptores = [for (final r in receptores) if (r['id'] != receptorId) r];
+    return Either.right(receptoresClienteFromJson({'receptores': receptores}));
+  }
+}
+
 /// Pantalla alta: el formulario es largo y las pruebas no desplazan.
 void _tall(WidgetTester tester) {
   tester.view.physicalSize = const Size(800, 3000);
@@ -1376,12 +1612,14 @@ Future<_FakeRecordRepository> _pump(
   WidgetTester tester,
   Set<String> permissions, {
   List<String> roles = const [],
-}) async => (await _pumpWithProvider(tester, permissions, roles: roles)).repo;
+  _FakeLogistica? logistica,
+}) async => (await _pumpWithProvider(tester, permissions, roles: roles, logistica: logistica)).repo;
 
 Future<({_FakeRecordRepository repo, ClientListProvider provider})> _pumpWithProvider(
   WidgetTester tester,
   Set<String> permissions, {
   List<String> roles = const [],
+  _FakeLogistica? logistica,
 }) async {
   final repo = _FakeRecordRepository();
   final session = _session(permissions: permissions, roles: roles);
@@ -1401,6 +1639,7 @@ Future<({_FakeRecordRepository repo, ClientListProvider provider})> _pumpWithPro
         ChangeNotifierProvider<AuthProvider>.value(value: _auth(session)),
         ChangeNotifierProvider<ClientListProvider>.value(value: provider),
         ChangeNotifierProvider<ClientsProvider>.value(value: ventas),
+        if (logistica != null) Provider<ClienteLogisticaRepository>.value(value: logistica),
       ],
       child: MaterialApp(
         theme: AppTheme.light,

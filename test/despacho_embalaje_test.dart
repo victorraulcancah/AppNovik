@@ -187,6 +187,39 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('el teclado se baja solo al rato de escribir los bultos, sin cortar un número de dos cifras', (
+    tester,
+  ) async {
+    await _pantalla(tester);
+    final bultos = find.byKey(const Key('bultos'));
+    bool conTeclado() => tester.widget<TextField>(bultos).focusNode!.hasFocus;
+
+    await tester.enterText(bultos, '1');
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(conTeclado(), isTrue);
+    await tester.enterText(bultos, '12');
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(conTeclado(), isTrue);
+
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(conTeclado(), isFalse);
+    expect(tester.widget<TextField>(bultos).controller!.text, '12');
+
+    // Con 0 también, y queda a la vista "Vincular despacho".
+    await tester.enterText(bultos, '0');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(conTeclado(), isFalse);
+    expect(find.text('Vincular despacho'), findsOneWidget);
+
+    // Si se borra todo, se queda para escribir.
+    await tester.enterText(bultos, '');
+    await tester.pump(const Duration(seconds: 2));
+    expect(conTeclado(), isTrue);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('con 0 bultos se vincula a un despacho listo del cliente y no hay etiquetas', (tester) async {
     final repo = await _pantalla(tester);
     expect(find.byKey(const Key('vincular-despacho')), findsNothing);

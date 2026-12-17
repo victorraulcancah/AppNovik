@@ -1,3 +1,4 @@
+import '../../domain/entities/cliente_logistica_entity.dart';
 import '../../domain/entities/despacho_entity.dart';
 import '../../domain/entities/despacho_info_entity.dart';
 
@@ -134,6 +135,24 @@ DespachoHabitual _habitual(Map<String, dynamic>? j) {
     ],
   );
 }
+
+/// `GET /clientes/{id}/despacho` (pestaña "Logística" del cliente).
+LogisticaCliente logisticaClienteFromJson(dynamic json) {
+  final j = _map(json) ?? const <String, dynamic>{};
+  return LogisticaCliente(
+    habitual: _habitual(j),
+    cliente: _cliente(_map(j['cliente']) ?? const {}),
+    agencias: agenciasDespachoFromJson(j['agencias']),
+    almacenes: [
+      for (final a in _list(j['almacenes']))
+        if (_int(a['id']) != null)
+          AlmacenRetiro(id: _int(a['id'])!, nombre: _text(a['name']) ?? '—', direccion: _text(a['direccion'])),
+    ],
+  );
+}
+
+/// La lista de quienes ya recibieron, como la devuelve el servidor al quitar a uno.
+List<ReceptorCliente> receptoresClienteFromJson(dynamic json) => _habitual(_map(json)).receptores;
 
 SucursalAgencia _sucursal(Map<String, dynamic> j) => SucursalAgencia(
   id: _int(j['id']) ?? 0,

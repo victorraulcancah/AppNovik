@@ -4,6 +4,7 @@ class ProductoPorRecibir {
   final String codigo;
   final String descripcion;
   final String? marca;
+  final String? categoria;
   final double cantidad;
 
   /// Ya entró al almacén de destino.
@@ -14,6 +15,7 @@ class ProductoPorRecibir {
     required this.codigo,
     required this.descripcion,
     this.marca,
+    this.categoria,
     required this.cantidad,
     this.aceptado = false,
   });

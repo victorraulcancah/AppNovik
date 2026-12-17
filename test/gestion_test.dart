@@ -2748,7 +2748,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Llamar – ACME SAC'));
+      await tester.tap(find.text('ACME SAC'));
 
       expect(opened.single.clienteId, 7);
     });

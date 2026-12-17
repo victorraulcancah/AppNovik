@@ -37,6 +37,7 @@ TrasladoPorRecibir _traslado(Map<String, dynamic> j) {
             codigo: _text(p['codigo']) ?? '',
             descripcion: _text(p['descripcion']) ?? '',
             marca: _text(p['marca']),
+            categoria: _text(p['categoria']),
             cantidad: _double(p['cantidad']),
             aceptado: p['aceptado'] == true || p['aceptado'] == 1,
           ),

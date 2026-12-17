@@ -1,3 +1,4 @@
+import 'package:app_novik/presentation/widgets/sale_line_card.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -1318,12 +1319,6 @@ void main() {
     return repo;
   }
 
-  Future<void> searchFor(WidgetTester tester, String text) async {
-    await tester.enterText(find.byType(SearchBar), text);
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.pumpAndSettle();
-  }
-
   group('StockPage: permisos, filtros y acciones', () {
     const todos = {'stock.show', 'stock.store', 'stock.update', 'transferir-stock.store'};
 
@@ -2283,46 +2278,149 @@ void main() {
       expect(find.text('LIMA'), findsOneWidget);
     });
 
-    testWidgets('un producto con stock en el origen se agrega y muestra lo disponible', (tester) async {
+    Future<void> buscar(WidgetTester tester, String text) async {
+      await tester.tap(find.byKey(const ValueKey('buscar-producto')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('buscador-productos')), text);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> marcar(WidgetTester tester, int id) async {
+      await tester.ensureVisible(find.byKey(ValueKey('resultado-$id')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('resultado-$id')), warnIfMissed: false);
+      await tester.pumpAndSettle();
+    }
+
+    /// Elige el destino, busca y agrega el producto 1.
+    Future<void> agregarSubwoofer(WidgetTester tester) async {
+      await chooseDestination(tester, 'AREQUIPA');
+      await buscar(tester, 'sub');
+      await marcar(tester, 1);
+      await tester.tap(find.widgetWithText(FilledButton, 'Agregar productos'));
+      await tester.pumpAndSettle();
+    }
+
+    String cantidadEscrita(WidgetTester tester) =>
+        tester.widget<TextField>(find.byKey(const ValueKey('campo-cantidad'))).controller!.text;
+
+    testWidgets('hasta elegir a qué almacén se envía no se puede buscar', (tester) async {
       await openTransfer(tester);
 
-      await searchFor(tester, 'sub');
-      expect(find.textContaining('LIMA: 8'), findsWidgets);
-      await tester.tap(find.byKey(const ValueKey('resultado-1')));
+      expect(find.text('Elige primero a qué almacén envías'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('buscar-producto')));
+      await tester.pumpAndSettle();
+      expect(find.text('Buscar productos'), findsNothing);
+
+      await chooseDestination(tester, 'AREQUIPA');
+      await tester.tap(find.byKey(const ValueKey('buscar-producto')));
+      await tester.pumpAndSettle();
+      expect(find.text('Buscar productos'), findsOneWidget);
+    });
+
+    testWidgets('el buscador es el de Ventas, con lo que hay en el origen y en el destino y sin precio', (tester) async {
+      await pumpPage(
+        tester,
+        const StockTransferPage(),
+        setUpRepo: (repo) => repo.products = [
+          product(1, name: 'SUBWOOFER 12', levels: const {
+            1: StockWarehouseLevel(stock: 83, costoPromedio: 9),
+            2: StockWarehouseLevel(stock: 12),
+          }),
+        ],
+      );
+      await chooseDestination(tester, 'AREQUIPA');
+      await buscar(tester, 'sub');
+
+      expect(tester.widget<Text>(find.byKey(const ValueKey('stock-origen-1'))).data, startsWith('83'));
+      expect(tester.widget<Text>(find.byKey(const ValueKey('stock-destino-1'))).data, startsWith('12'));
+      expect(find.text('Sin costo'), findsNothing);
+      expect(find.textContaining('S/'), findsNothing);
+      expect(find.byType(Checkbox), findsOneWidget);
+    });
+
+    testWidgets('lo agregado queda con foto, cantidad con − / + y basurero, sin precio ni lápiz', (tester) async {
+      await openTransfer(tester);
+      await agregarSubwoofer(tester);
+
+      final linea = find.byKey(const ValueKey('linea-1'));
+      expect(linea, findsOneWidget);
+      expect(cantidadEscrita(tester), '1');
+      expect(find.text('LIMA: 8  ·  AREQUIPA: 0'), findsOneWidget);
+      expect(find.descendant(of: linea, matching: find.byType(ProductImagePlaceholder)), findsOneWidget);
+      expect(find.descendant(of: linea, matching: find.byIcon(Icons.edit_outlined)), findsNothing);
+      expect(find.descendant(of: linea, matching: find.textContaining('S/')), findsNothing);
+
+      await tester.tap(find.byTooltip('Más'));
+      await tester.pumpAndSettle();
+      expect(cantidadEscrita(tester), '2');
+      await tester.tap(find.byTooltip('Menos'));
+      await tester.pumpAndSettle();
+      expect(cantidadEscrita(tester), '1');
+
+      await tester.tap(find.byTooltip('Quitar'));
+      await tester.pumpAndSettle();
+      expect(linea, findsNothing);
+    });
+
+    testWidgets('se marcan varios y se agregan de una vez', (tester) async {
+      await pumpPage(
+        tester,
+        const StockTransferPage(),
+        setUpRepo: (repo) => repo.products = [
+          product(1, name: 'SUBWOOFER 12'),
+          product(2, name: 'PARLANTE 6', levels: const {1: StockWarehouseLevel(stock: 4)}),
+        ],
+      );
+      await chooseDestination(tester, 'AREQUIPA');
+      await buscar(tester, 'a');
+      await marcar(tester, 1);
+      await marcar(tester, 2);
+      expect(find.text('2 seleccionados'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Agregar productos'));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('linea-1')), findsOneWidget);
-      expect(tester.widget<TextField>(find.byKey(const ValueKey('campo-cantidad'))).controller!.text, '1');
-      expect(find.text('Disponible: 8'), findsOneWidget);
+      expect(find.byType(TransferLineCard, skipOffstage: false), findsWidgets);
     });
 
-    testWidgets('una búsqueda con un solo resultado con stock en el origen se agrega sola', (tester) async {
+    testWidgets('un producto sin stock en el origen no se puede marcar', (tester) async {
+      await openTransfer(tester);
+      await chooseDestination(tester, 'AREQUIPA');
+      await buscar(tester, 'par');
+
+      expect(tester.widget<Text>(find.byKey(const ValueKey('stock-origen-2'))).data, 'Sin stock');
+      await marcar(tester, 2);
+      expect(find.text('0 seleccionados'), findsOneWidget);
+    });
+
+    testWidgets('un producto que no existe en el origen tampoco se puede marcar', (tester) async {
       await pumpPage(
         tester,
         const StockTransferPage(),
-        setUpRepo: (repo) => repo.products = [product(1, name: 'SUBWOOFER 12')],
+        setUpRepo: (repo) => repo.products = [
+          product(3, name: 'TWEETER', levels: const {2: StockWarehouseLevel(stock: 5)}),
+        ],
       );
+      await chooseDestination(tester, 'AREQUIPA');
+      await buscar(tester, 'twe');
 
-      await searchFor(tester, 'SUB-1');
-
-      expect(find.byKey(const ValueKey('linea-1')), findsOneWidget);
-      expect(tester.widget<TextField>(find.byKey(const ValueKey('campo-cantidad'))).controller!.text, '1');
+      await marcar(tester, 3);
+      expect(find.text('0 seleccionados'), findsOneWidget);
     });
 
-    testWidgets('si el único resultado no tiene stock en el origen no se agrega y se avisa', (tester) async {
-      await pumpPage(
-        tester,
-        const StockTransferPage(),
-        setUpRepo: (repo) => repo.products = [product(2, name: 'PARLANTE 6', levels: const {})],
-      );
+    testWidgets('lo que ya está en el traslado sale como "Ya agregado"', (tester) async {
+      await openTransfer(tester);
+      await agregarSubwoofer(tester);
+      await buscar(tester, 'sub');
 
-      await searchFor(tester, 'SUB-2');
-
-      expect(find.byKey(const ValueKey('linea-2')), findsNothing);
-      expect(find.text('No hay stock disponible en LIMA'), findsOneWidget);
+      expect(find.text('Ya agregado'), findsOneWidget);
+      await marcar(tester, 1);
+      expect(find.text('0 seleccionados'), findsOneWidget);
     });
 
-    testWidgets('con Enter el único resultado se suma hasta lo que hay, sin pasarse', (tester) async {
+    testWidgets('el + se apaga al llegar a lo que hay en el origen', (tester) async {
       await pumpPage(
         tester,
         const StockTransferPage(),
@@ -2330,63 +2428,18 @@ void main() {
           product(1, name: 'SUBWOOFER 12', levels: const {1: StockWarehouseLevel(stock: 2, costoPromedio: 9)}),
         ],
       );
+      await agregarSubwoofer(tester);
 
-      await tester.enterText(find.byType(SearchBar), 'SUB-1');
       for (var i = 0; i < 3; i++) {
-        await tester.showKeyboard(find.descendant(of: find.byType(SearchBar), matching: find.byType(TextField)));
-        await tester.testTextInput.receiveAction(TextInputAction.search);
+        await tester.tap(find.byTooltip('Más'), warnIfMissed: false);
         await tester.pumpAndSettle();
       }
-
-      // 1 al agregarse, 2 con la segunda lectura; la tercera avisa que no alcanza.
-      expect(tester.widget<TextField>(find.byKey(const ValueKey('campo-cantidad'))).controller!.text, '2');
-      expect(find.text('Stock insuficiente'), findsOneWidget);
-      expect(find.byKey(const ValueKey('linea-1')), findsOneWidget);
-    });
-
-    testWidgets('un producto sin stock en el origen no se agrega y se avisa', (tester) async {
-      await openTransfer(tester);
-      await searchFor(tester, 'par');
-
-      await tester.tap(find.byKey(const ValueKey('resultado-2')));
-      await tester.pumpAndSettle();
-
-      expect(find.text('No hay stock disponible en LIMA'), findsOneWidget);
-      expect(find.byKey(const ValueKey('linea-2')), findsNothing);
-    });
-
-    testWidgets('un producto que no existe en el origen tampoco se agrega', (tester) async {
-      await openTransfer(tester);
-      await searchFor(tester, 'twe');
-
-      await tester.tap(find.byKey(const ValueKey('resultado-3')));
-      await tester.pumpAndSettle();
-
-      expect(find.text('No hay stock disponible en LIMA'), findsOneWidget);
-      expect(find.byKey(const ValueKey('linea-3')), findsNothing);
-    });
-
-    testWidgets('tocar el mismo producto suma una unidad hasta lo que hay', (tester) async {
-      await openTransfer(tester);
-      await searchFor(tester, 'sub');
-
-      for (var i = 0; i < 9; i++) {
-        await tester.tap(find.byKey(const ValueKey('resultado-1')));
-        await tester.pump();
-      }
-      await tester.pumpAndSettle();
-
-      // Empieza en 1 y sube hasta 8; el noveno toque avisa.
-      expect(tester.widget<TextField>(find.byKey(const ValueKey('campo-cantidad'))).controller!.text, '8');
-      expect(find.text('Stock insuficiente'), findsOneWidget);
+      expect(cantidadEscrita(tester), '2');
     });
 
     testWidgets('una cantidad mayor a la que hay marca el error y bloquea Transferir', (tester) async {
       await openTransfer(tester);
-      await searchFor(tester, 'sub');
-      await tester.tap(find.byKey(const ValueKey('resultado-1')));
-      await tester.pumpAndSettle();
-      await chooseDestination(tester, 'AREQUIPA');
+      await agregarSubwoofer(tester);
 
       expect(transferButton(tester).onPressed, isNotNull);
 
@@ -2402,22 +2455,11 @@ void main() {
       expect(transferButton(tester).onPressed, isNull);
     });
 
-    testWidgets('sin destino no se puede transferir', (tester) async {
-      await openTransfer(tester);
-      await searchFor(tester, 'sub');
-      await tester.tap(find.byKey(const ValueKey('resultado-1')));
-      await tester.pumpAndSettle();
-
-      expect(transferButton(tester).onPressed, isNull);
-    });
-
     testWidgets('transferir pide confirmar, manda el traslado y muestra su número', (tester) async {
       final repo = await openTransfer(tester);
-      await searchFor(tester, 'sub');
-      await tester.tap(find.byKey(const ValueKey('resultado-1')));
-      await tester.pumpAndSettle();
+      await agregarSubwoofer(tester);
       await tester.enterText(find.byKey(const ValueKey('campo-cantidad')), '3');
-      await chooseDestination(tester, 'AREQUIPA');
+      await tester.pumpAndSettle();
 
       await tester.tap(find.widgetWithText(FilledButton, 'Transferir'));
       await tester.pumpAndSettle();
@@ -2437,10 +2479,7 @@ void main() {
 
     testWidgets('cancelar la confirmación no transfiere nada', (tester) async {
       final repo = await openTransfer(tester);
-      await searchFor(tester, 'sub');
-      await tester.tap(find.byKey(const ValueKey('resultado-1')));
-      await tester.pumpAndSettle();
-      await chooseDestination(tester, 'AREQUIPA');
+      await agregarSubwoofer(tester);
 
       await tester.tap(find.widgetWithText(FilledButton, 'Transferir'));
       await tester.pumpAndSettle();
@@ -2454,10 +2493,7 @@ void main() {
     testWidgets('si el servidor rechaza, se ve el motivo y quedan las líneas', (tester) async {
       final repo = await openTransfer(tester);
       repo.nextTransfer = Either.left(const ValidationFailure('El producto no tiene stock suficiente'));
-      await searchFor(tester, 'sub');
-      await tester.tap(find.byKey(const ValueKey('resultado-1')));
-      await tester.pumpAndSettle();
-      await chooseDestination(tester, 'AREQUIPA');
+      await agregarSubwoofer(tester);
 
       await tester.tap(find.widgetWithText(FilledButton, 'Transferir'));
       await tester.pumpAndSettle();
@@ -2470,9 +2506,7 @@ void main() {
 
     testWidgets('al cambiar el origen, un producto que no está ahí se marca y no se transfiere', (tester) async {
       final repo = await openTransfer(tester);
-      await searchFor(tester, 'sub');
-      await tester.tap(find.byKey(const ValueKey('resultado-1')));
-      await tester.pumpAndSettle();
+      await agregarSubwoofer(tester);
 
       // El producto 1 tiene 8 en LIMA y 0 en AREQUIPA; CUSCO no lo tiene.
       await tester.tap(find.widgetWithText(DropdownButtonFormField<int>, 'Desde'));
@@ -2483,7 +2517,6 @@ void main() {
       expect(find.byKey(const ValueKey('fuera-del-origen')), findsOneWidget);
       expect(find.byKey(const ValueKey('campo-cantidad')), findsNothing);
       // Sin líneas que transferir no se puede enviar.
-      await chooseDestination(tester, 'AREQUIPA');
       expect(transferButton(tester).onPressed, isNull);
       expect(repo.transfers, isEmpty);
     });

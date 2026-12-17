@@ -1,13 +1,21 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_constants.dart';
 import '../../domain/entities/client_form_entity.dart';
+import '../../domain/entities/cliente_logistica_entity.dart';
+import '../../domain/entities/despacho_entity.dart';
+import '../../domain/entities/despacho_info_entity.dart';
+import '../../domain/repositories/cliente_logistica_repository.dart';
 import '../../domain/entities/client_record_entity.dart';
+import '../../domain/entities/documento_cliente.dart';
 import '../components/components.dart';
 import '../providers/clients_provider.dart';
 import 'client_record_modals.dart' show clientCategoryColors;
+
+part 'client_logistica_tab.dart';
 
 /// Lo que puede hacer el usuario en el formulario, según sus permisos (los mismos de la web).
 class ClientFormAccess {
@@ -23,6 +31,9 @@ class ClientFormAccess {
   /// Condiciones de venta (`clientes.condiciones-de-venta`, o el rol Ceo Empresa).
   final bool conditions;
 
+  /// Logística: el despacho habitual del cliente (`clientes.update`, solo al editar).
+  final bool logistics;
+
   /// Un Vendedor no elige el ejecutivo comercial ni activa o inactiva clientes.
   final bool onlySeller;
 
@@ -34,6 +45,7 @@ class ClientFormAccess {
     this.addresses = true,
     this.contacts = true,
     this.conditions = false,
+    this.logistics = false,
     this.onlySeller = false,
     this.defaultExecutiveId,
   });
@@ -132,6 +144,10 @@ class _ClientDraft {
   final ClientFormAccess access;
 
   final tipo = ValueNotifier<String>('p');
+
+  /// dni, ce, pasaporte o ruc. De él salen Persona o Empresa y Extranjero.
+  final tipoDocumento = ValueNotifier<String>('dni');
+  late final String _tipoDocumentoInicial;
   final dni = TextEditingController();
   final name = TextEditingController();
   final lastName = TextEditingController();
@@ -201,9 +217,16 @@ class _ClientDraft {
       addresses.value = [for (final a in c.addresses) _AddressDraft(a)];
       contacts.value = [for (final k in c.contacts) _ContactDraft(k)];
     }
+    _tipoDocumentoInicial = tipoDocumentoDe(
+      guardado: c?.tipoDocumento,
+      extranjero: c?.extranjero ?? false,
+      tipo: c?.tipo,
+      numero: c?.dniRuc,
+    );
+    tipoDocumento.value = _tipoDocumentoInicial;
     // Recién ahora se escuchan los cambios: lo anterior es el valor inicial.
     final all = <Listenable>[
-      tipo, dni, name, lastName, razonSocial, phone, email, giro, calle, direccion, lote, indicaciones,
+      tipo, tipoDocumento, dni, name, lastName, razonSocial, phone, email, giro, calle, direccion, lote, indicaciones,
       redes, pagina2, pagina3, nota, credito, extranjero, estado, department, province, district,
       ejecutivo, listPrice, payment, cumple,
     ];
@@ -293,13 +316,19 @@ class _ClientDraft {
     return ClientFormEntity(
       tipo: tipo.value,
       dniRuc: dni.text,
+      tipoDocumento: tipoDocumento.value,
+      documentoSinTocar:
+          client != null && tipoDocumento.value == _tipoDocumentoInicial && dni.text.trim() == client!.dniRuc.trim(),
       name: name.text,
       lastName: lastName.text,
       razonSocial: razonSocial.text,
       telefono: phone.text,
       email: email.text,
       giro: giro.text,
-      extranjero: extranjero.value,
+      // Extranjero es quien está con carné o pasaporte; sin tocar el documento queda como estaba.
+      extranjero: client != null && tipoDocumento.value == _tipoDocumentoInicial
+          ? extranjero.value
+          : tipoDocumento.value == 'ce' || tipoDocumento.value == 'pasaporte',
       estado: estado.value,
       departmentId: department.value ?? '',
       provinceId: province.value ?? '',
@@ -327,6 +356,7 @@ class _ClientDraft {
   void dispose() {
     _disposed = true;
     tipo.dispose();
+    tipoDocumento.dispose();
     for (final c in [
       dni, name, lastName, razonSocial, phone, email, giro, calle, direccion, lote, indicaciones,
       redes, pagina2, pagina3, nota, credito,
@@ -372,6 +402,10 @@ Future<bool?> showClientForm(
   final error = ValueNotifier<String?>(null);
   // Las listas del formulario se piden ya, mientras se abre el modal.
   draft.loadCatalogs(loadCatalogs);
+  final repoLogistica = context.read<ClienteLogisticaRepository?>();
+  final logistica = editing && access.logistics && repoLogistica != null
+      ? _LogisticaDraft(repo: repoLogistica, clientId: client.id, alCambiar: draft.markChanged)
+      : null;
 
   final tabs = <AppTabItem>[
     if (access.basic)
@@ -404,6 +438,13 @@ Future<bool?> showClientForm(
         icon: Icons.list_alt_outlined,
         child: _ExtraTab(draft: draft),
       ),
+    // Después de Información adicional, como en la web (pedido del cliente, 15/12).
+    if (logistica != null)
+      AppTabItem(
+        label: 'Logística',
+        icon: Icons.local_shipping_outlined,
+        child: _LogisticaTab(draft: logistica, error: error),
+      ),
   ];
   if (tabs.isEmpty) {
     error.dispose();
@@ -416,7 +457,10 @@ Future<bool?> showClientForm(
     label: first.label,
     icon: first.icon,
     badge: first.badge,
-    child: AppDisposer(onDispose: [draft.dispose, error.dispose], child: first.child),
+    child: AppDisposer(
+      onDispose: [draft.dispose, error.dispose, if (logistica != null) logistica.dispose],
+      child: first.child,
+    ),
   );
 
   return showAppModal(
@@ -430,6 +474,12 @@ Future<bool?> showClientForm(
     tabs: tabs,
     onPrimary: () async {
       error.value = null;
+      // Primero la Logística, como en la web: si falla, la ventana sigue abierta con lo escrito.
+      final falloLogistica = await logistica?.guardar();
+      if (falloLogistica != null) {
+        error.value = falloLogistica;
+        throw StateError(falloLogistica);
+      }
       final message = await onSubmit(draft.toEntity());
       if (message != null) {
         // El modal sigue abierto con el mensaje (por ejemplo, "El Cliente ya existe").
@@ -591,6 +641,7 @@ class _BasicTabState extends State<_BasicTab> {
     }
     final found = result.right;
     _d.tipo.value = found.tipo;
+    if (found.esEmpresa) _d.tipoDocumento.value = 'ruc';
     if (found.esEmpresa) {
       _d.razonSocial.text = found.razonSocial ?? '';
       _d.direccion.text = found.direccion ?? '';
@@ -606,10 +657,16 @@ class _BasicTabState extends State<_BasicTab> {
     }
   }
 
-  void _changeTipo(String value) {
-    if (value == _d.tipo.value) return;
-    _d.tipo.value = value;
-    // Como la web: al cambiar de tipo se vacían la razón social, la dirección y el distrito.
+  void _cambiarTipoDocumento(String? value) {
+    if (value == null || value == _d.tipoDocumento.value) return;
+    widget.error.value = null;
+    // Como la web: el número escrito no sirve para el otro tipo.
+    _d.dni.clear();
+    _d.tipoDocumento.value = value;
+    final persona = value == 'ruc' ? 'e' : 'p';
+    if (persona == _d.tipo.value) return;
+    _d.tipo.value = persona;
+    // Y al pasar de persona a empresa (o al revés) se vacían la razón social, la dirección y el distrito.
     _d.razonSocial.clear();
     _d.direccion.clear();
     _d.department.value = null;
@@ -623,9 +680,10 @@ class _BasicTabState extends State<_BasicTab> {
     final scheme = theme.colorScheme;
 
     return ListenableBuilder(
-      listenable: _d.tipo,
+      listenable: Listenable.merge([_d.tipo, _d.tipoDocumento]),
       builder: (context, _) {
         final esEmpresa = _d.tipo.value == 'e';
+        final regla = tiposDocumentoCliente[_d.tipoDocumento.value]!;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -633,54 +691,52 @@ class _BasicTabState extends State<_BasicTab> {
               AppDetailRow(label: 'Código', value: _d.client!.codigo),
               const SizedBox(height: 8),
             ],
-            Row(
-              children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      const Text('Extranjero', style: TextStyle(fontWeight: FontWeight.w600)),
-                      const SizedBox(width: 8),
-                      ValueListenableBuilder<bool>(
-                        valueListenable: _d.extranjero,
-                        builder: (_, v, _) => Switch(value: v, onChanged: (x) => _d.extranjero.value = x),
-                      ),
-                    ],
+            // Un Vendedor no activa ni inactiva clientes: el cliente nuevo queda activo.
+            if (!_d.access.onlySeller) ...[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  const Text('Estado', style: TextStyle(fontWeight: FontWeight.w600)),
+                  const SizedBox(width: 8),
+                  ValueListenableBuilder<bool>(
+                    valueListenable: _d.estado,
+                    builder: (_, v, _) => Switch(value: v, onChanged: (x) => _d.estado.value = x),
                   ),
-                ),
-                // Un Vendedor no activa ni inactiva clientes: el cliente nuevo queda activo.
-                if (!_d.access.onlySeller)
-                  Row(
-                    children: [
-                      const Text('Estado', style: TextStyle(fontWeight: FontWeight.w600)),
-                      const SizedBox(width: 8),
-                      ValueListenableBuilder<bool>(
-                        valueListenable: _d.estado,
-                        builder: (_, v, _) => Switch(value: v, onChanged: (x) => _d.estado.value = x),
-                      ),
-                    ],
-                  ),
+                ],
+              ),
+              _gap,
+            ],
+            // Persona o Empresa y Extranjero salen del tipo de documento, como en la web (pedido del cliente, 15/12).
+            AppDropdownField<String>(
+              key: ValueKey('tipo-documento-${_d.tipoDocumento.value}'),
+              label: 'Tipo de documento',
+              value: _d.tipoDocumento.value,
+              items: [
+                for (final t in tiposDocumentoCliente.entries)
+                  DropdownMenuItem(value: t.key, child: Text(t.value.nombre, overflow: TextOverflow.ellipsis)),
               ],
-            ),
-            _gap,
-            SegmentedButton<String>(
-              showSelectedIcon: false,
-              selected: {_d.tipo.value},
-              onSelectionChanged: (s) => _changeTipo(s.first),
-              segments: const [
-                ButtonSegment(value: 'p', icon: Icon(Icons.person_outline), label: Text('Persona')),
-                ButtonSegment(value: 'e', icon: Icon(Icons.business_outlined), label: Text('Empresa')),
-              ],
+              onChanged: _cambiarTipoDocumento,
             ),
             _gap,
             TextField(
+              key: const Key('cliente-documento'),
               controller: _d.dni,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(11)],
-              onSubmitted: (_) => _lookup(),
+              keyboardType: regla.soloDigitos ? TextInputType.number : TextInputType.text,
+              textCapitalization: TextCapitalization.characters,
+              inputFormatters: [
+                TextInputFormatter.withFunction((_, nuevo) {
+                  final limpio = regla.limpiar(nuevo.text);
+                  if (limpio == nuevo.text) return nuevo;
+                  return TextEditingValue(text: limpio, selection: TextSelection.collapsed(offset: limpio.length));
+                }),
+              ],
+              onSubmitted: regla.consulta ? (_) => _lookup() : null,
               decoration: InputDecoration(
-                labelText: esEmpresa ? 'RUC' : 'DNI',
+                labelText: regla.nombre,
                 prefixIcon: const Icon(Icons.badge_outlined),
-                suffixIcon: _lookingUp
+                suffixIcon: !regla.consulta
+                    ? null
+                    : _lookingUp
                     ? const Padding(
                         padding: EdgeInsets.all(14),
                         child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
@@ -695,7 +751,9 @@ class _BasicTabState extends State<_BasicTab> {
             Padding(
               padding: const EdgeInsets.only(left: 6, top: 4),
               child: Text(
-                'Toca la lupa para traer los datos de ${esEmpresa ? 'la SUNAT' : 'RENIEC'}.',
+                regla.consulta
+                    ? 'Toca la lupa para traer los datos de ${esEmpresa ? 'la SUNAT' : 'RENIEC'}.'
+                    : 'Este documento no se consulta: escribe los datos.',
                 style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ),

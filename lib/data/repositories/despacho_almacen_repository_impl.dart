@@ -56,6 +56,22 @@ class DespachoAlmacenRepositoryImpl with TokenGuard implements DespachoAlmacenRe
       withToken((token) => remoteDataSource.retrocederPreparacion(token, saleId));
 
   @override
+  Future<Either<Failure, String?>> guardarVerificacion(
+    int saleId, {
+    required int numero,
+    required List<int> productos,
+    required bool finalizar,
+  }) => withToken(
+    (token) => remoteDataSource.guardarVerificacion(
+      token,
+      saleId,
+      numero: numero,
+      productos: productos,
+      finalizar: finalizar,
+    ),
+  );
+
+  @override
   Future<Either<Failure, DespachoEmbalaje>> getEmbalaje(int saleId) =>
       withToken((token) => remoteDataSource.getEmbalaje(token, saleId));
 

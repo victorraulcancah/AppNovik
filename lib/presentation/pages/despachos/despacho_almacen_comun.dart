@@ -20,6 +20,18 @@ Color despachoVerde(BuildContext context) =>
 Color despachoAzul(BuildContext context) =>
     Theme.of(context).brightness == Brightness.dark ? const Color(0xFF93C5FD) : despachoAzulBoton;
 
+/// El color de cada verificación (pedido del cliente, 16/12): la primera verde, la segunda celeste y, de la tercera en
+/// adelante, otro.
+Color despachoColorVerificacion(BuildContext context, int numero) {
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  return switch (numero) {
+    1 => despachoVerde(context),
+    2 => dark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
+    3 => dark ? const Color(0xFFA78BFA) : const Color(0xFF7C3AED),
+    _ => dark ? const Color(0xFFFBBF24) : const Color(0xFFB45309),
+  };
+}
+
 /// El color de un estado, ajustado para leerse como texto en claro y en oscuro.
 Color despachoTextoDe(BuildContext context, Color base) {
   final dark = Theme.of(context).brightness == Brightness.dark;

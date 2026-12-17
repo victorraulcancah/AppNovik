@@ -53,13 +53,14 @@ TrasladoPorRecibir _traslado(
   destinoId: destinoId,
   destino: destino,
   fecha: DateTime(2026, 12, 15, 10),
-  registradoPor: 'Gustavo M.',
+  registradoPor: 'GUSTAVO MIRANDA PUN',
   productos: [
     ProductoPorRecibir(
       id: id * 10,
       codigo: 'SUB-$id',
       descripcion: 'SUBWOOFER $id',
       marca: '7POWER',
+      categoria: 'SUBWOOFERS',
       cantidad: 5,
       aceptado: aceptado,
     ),
@@ -161,16 +162,19 @@ void main() {
     expect(find.text('T001-0001'), findsOneWidget);
     expect(find.text('T001-0002'), findsOneWidget);
     // El primero se ve abierto: sus productos y de quién es; el segundo, cerrado.
-    expect(find.text('SUBWOOFER 1'), findsOneWidget);
-    expect(find.text('SUB-1 · 7POWER'), findsOneWidget);
-    expect(find.text('Registrado por: Gustavo M.'), findsOneWidget);
-    expect(find.text('SUBWOOFER 2'), findsNothing);
-    expect(find.text('Productos: 2 · Unidades: 8'), findsNWidgets(2));
+    expect(find.text('SUB-1'), findsOneWidget);
+    expect(find.text('SUBWOOFERS · 7POWER'), findsOneWidget);
+    // Sin categoría, en su lugar va el nombre del producto.
+    expect(find.text('TWEETER 1'), findsOneWidget);
+    expect(find.text('Gustavo M.'), findsOneWidget);
+    expect(find.text('SUB-2'), findsNothing);
+    expect(find.text('Productos: 2'), findsNWidgets(2));
+    expect(find.text('Total unidades: 8'), findsNWidgets(2));
 
     await tester.tap(find.text('T001-0002'));
     await tester.pumpAndSettle();
-    expect(find.text('SUBWOOFER 2'), findsOneWidget);
-    expect(find.text('SUBWOOFER 1'), findsNothing);
+    expect(find.text('SUB-2'), findsOneWidget);
+    expect(find.text('SUB-1'), findsNothing);
 
     await tester.tap(find.text('Todos los almacenes'));
     await tester.pumpAndSettle();
@@ -185,7 +189,7 @@ void main() {
     final repo = _Repo([_traslado(1), _traslado(2)]);
     await _abrir(tester, repo);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Recibir').first);
+    await tester.tap(find.widgetWithText(FilledButton, 'Recibir traslado').first);
     await tester.pumpAndSettle();
     expect(find.text('Recibir T001-0001'), findsOneWidget);
     expect(find.text('Se recibe completo en TIENDA 1: 2 productos, 8 unidades.'), findsOneWidget);
@@ -199,7 +203,7 @@ void main() {
     expect(find.text('Traslados por recibir'), findsOneWidget);
 
     // El último: la lista se vacía y se regresa a la pantalla anterior.
-    await tester.tap(find.widgetWithText(FilledButton, 'Recibir').first);
+    await tester.tap(find.widgetWithText(FilledButton, 'Recibir traslado').first);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Recibir').last);
     await tester.pumpAndSettle();
@@ -212,7 +216,7 @@ void main() {
     final repo = _Repo([_traslado(1), _traslado(2)]);
     await _abrir(tester, repo);
 
-    await tester.tap(find.text('Rechazar traslado').first);
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Rechazar').first);
     await tester.pumpAndSettle();
     expect(find.text('Rechazar T001-0001'), findsOneWidget);
     expect(find.textContaining('El stock vuelve a PRINCIPAL'), findsOneWidget);
@@ -235,7 +239,7 @@ void main() {
   testWidgets('con productos ya recibidos no se puede rechazar', (tester) async {
     await _abrir(tester, _Repo([_traslado(1, aceptado: true)]));
 
-    final boton = tester.widget<TextButton>(find.widgetWithText(TextButton, 'Rechazar traslado'));
+    final boton = tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Rechazar'));
     expect(boton.onPressed, isNull);
   });
 
@@ -243,7 +247,7 @@ void main() {
     final repo = _Repo([_traslado(1)])..falla = const ValidationFailure('El traslado ya fue recibido');
     await _abrir(tester, repo);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Recibir').first);
+    await tester.tap(find.widgetWithText(FilledButton, 'Recibir traslado').first);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Recibir').last);
     await tester.pumpAndSettle();

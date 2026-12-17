@@ -1,3 +1,4 @@
+import 'documento_cliente.dart';
 /// Un cliente tal como lo muestra el módulo Clientes (lista, detalle y formulario de edición).
 /// No es el `ClientEntity` de Ventas, que solo lleva lo necesario para vender.
 class ClientRecordEntity {
@@ -26,6 +27,9 @@ class ClientRecordEntity {
   final String? cumple;
   final bool estado;
   final bool extranjero;
+
+  /// dni, ce, pasaporte o ruc; `null` en los clientes que se registraron antes de que se eligiera.
+  final String? tipoDocumento;
   final double credito;
   final double creditoDisponible;
   final double lineaUtilizada;
@@ -74,6 +78,7 @@ class ClientRecordEntity {
     this.cumple,
     this.estado = true,
     this.extranjero = false,
+    this.tipoDocumento,
     this.credito = 0,
     this.creditoDisponible = 0,
     this.lineaUtilizada = 0,
@@ -97,6 +102,11 @@ class ClientRecordEntity {
   });
 
   bool get esEmpresa => tipo == 'e';
+
+  /// "DNI", "RUC", "C. E." o "Pasaporte": con qué documento está el cliente.
+  String get etiquetaDocumento =>
+      tiposDocumentoCliente[tipoDocumentoDe(guardado: tipoDocumento, extranjero: extranjero, tipo: tipo, numero: dniRuc)]!
+          .corto;
 
   /// Razón social en empresas; nombre y apellido en personas (como la columna de la web).
   String get displayName {
@@ -437,6 +447,13 @@ class ClientFormEntity {
 
   /// Información básica (tipo, documento, nombre, teléfono, correo, dirección, ejecutivo...). Sin
   /// permiso para editarla, no se manda.
+  /// dni, ce, pasaporte o ruc.
+  final String? tipoDocumento;
+
+  /// Al editar sin tocar ni el tipo ni el número: no se revisa ni se manda el tipo (hay números antiguos que no
+  /// cumplen la regla y el cliente se tiene que poder guardar).
+  final bool documentoSinTocar;
+
   final bool incluyeBasica;
 
   const ClientFormEntity({
@@ -469,6 +486,8 @@ class ClientFormEntity {
     this.credito,
     this.addresses,
     this.contacts,
+    this.tipoDocumento,
+    this.documentoSinTocar = false,
     this.incluyeBasica = true,
   });
 

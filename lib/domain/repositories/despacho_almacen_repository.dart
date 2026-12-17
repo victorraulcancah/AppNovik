@@ -31,6 +31,15 @@ abstract class DespachoAlmacenRepository {
   /// Del embalaje (paso 2) de vuelta a la verificación (paso 1): conserva lo avanzado, deja los productos sin confirmar.
   Future<Either<Failure, String?>> retrocederPreparacion(int saleId);
 
+  /// Guarda la verificación adicional [numero] con las líneas contadas; con [finalizar] queda registrada en el
+  /// Seguimiento con quién la hizo.
+  Future<Either<Failure, String?>> guardarVerificacion(
+    int saleId, {
+    required int numero,
+    required List<int> productos,
+    required bool finalizar,
+  });
+
   Future<Either<Failure, DespachoEmbalaje>> getEmbalaje(int saleId);
 
   /// Guardado automático del paso 2. Sin [peso] vale el calculado.

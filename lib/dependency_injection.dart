@@ -14,6 +14,7 @@ import 'data/datasources/debt_remote_datasource.dart';
 import 'data/datasources/despacho_remote_datasource.dart';
 import 'data/datasources/despacho_agencia_remote_datasource.dart';
 import 'data/datasources/despacho_almacen_remote_datasource.dart';
+import 'data/datasources/cliente_logistica_remote_datasource.dart';
 import 'data/datasources/despacho_info_remote_datasource.dart';
 import 'data/datasources/despacho_reporte_remote_datasource.dart';
 import 'data/datasources/price_list_remote_datasource.dart';
@@ -40,6 +41,7 @@ import 'data/repositories/debt_repository_impl.dart';
 import 'data/repositories/despacho_repository_impl.dart';
 import 'data/repositories/despacho_agencia_repository_impl.dart';
 import 'data/repositories/despacho_almacen_repository_impl.dart';
+import 'data/repositories/cliente_logistica_repository_impl.dart';
 import 'data/repositories/despacho_info_repository_impl.dart';
 import 'data/repositories/despacho_reporte_repository_impl.dart';
 import 'data/repositories/price_list_repository_impl.dart';
@@ -66,6 +68,7 @@ import 'domain/repositories/debt_repository.dart';
 import 'domain/repositories/despacho_repository.dart';
 import 'domain/repositories/despacho_agencia_repository.dart';
 import 'domain/repositories/despacho_almacen_repository.dart';
+import 'domain/repositories/cliente_logistica_repository.dart';
 import 'domain/repositories/despacho_info_repository.dart';
 import 'domain/repositories/despacho_reporte_repository.dart';
 import 'domain/repositories/price_list_repository.dart';
@@ -342,6 +345,12 @@ class DependencyInjection {
         Provider<DespachoInfoRepository>(
           create: (_) => DespachoInfoRepositoryImpl(
             remoteDataSource: DespachoInfoRemoteDataSourceImpl(client: _httpClient),
+            authLocalDataSource: _authLocalDataSource,
+          ),
+        ),
+        Provider<ClienteLogisticaRepository>(
+          create: (_) => ClienteLogisticaRepositoryImpl(
+            remoteDataSource: ClienteLogisticaRemoteDataSourceImpl(client: _httpClient),
             authLocalDataSource: _authLocalDataSource,
           ),
         ),

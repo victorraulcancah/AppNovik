@@ -59,8 +59,13 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
   String? _error;
 
   final _bultos = TextEditingController();
+  final _bultosFoco = FocusNode();
   final _peso = TextEditingController();
   final _pesoFoco = FocusNode();
+
+  /// Lo que sigue a los bultos: "Vincular despacho" con 0 y, con bultos, las etiquetas.
+  final _loQueSigue = GlobalKey();
+  Timer? _teclado;
 
   /// Peso escrito a mano; `null` usa el calculado.
   double? _pesoManual;
@@ -125,10 +130,34 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
       );
       widget.onGuardado();
     }
+    _teclado?.cancel();
     _bultos.dispose();
+    _bultosFoco.dispose();
     _peso.dispose();
     _pesoFoco.dispose();
     super.dispose();
+  }
+
+  /// Escritos los bultos ya no hay más que teclear: al rato de la última cifra (para poder escribir 12) se baja el
+  /// teclado y se deja a la vista lo que sigue (video del cliente, 16/12).
+  void _bajarTeclado() {
+    _teclado?.cancel();
+    if (_nBultos == null) return;
+    _teclado = Timer(const Duration(milliseconds: 800), () {
+      if (!mounted || !_bultosFoco.hasFocus) return;
+      _bultosFoco.unfocus();
+      // Se espera a que el teclado termine de bajar: con él arriba la pantalla todavía es chica.
+      _teclado = Timer(const Duration(milliseconds: 350), () {
+        final sigue = _loQueSigue.currentContext;
+        if (!mounted || sigue == null || !sigue.mounted) return;
+        Scrollable.ensureVisible(
+          sigue,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        );
+      });
+    });
   }
 
   Future<void> _cargar() async {
@@ -406,10 +435,16 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
                 const SizedBox(height: 10),
                 _bultosYPeso(context, d),
                 // 0 bultos: se elige el despacho en cuyo paquete va; sin etiquetas propias.
-                if (_nBultos == 0) _vincular(context, d) else _notaPeso(context, d),
+                if (_nBultos == 0)
+                  KeyedSubtree(key: _loQueSigue, child: _vincular(context, d))
+                else
+                  _notaPeso(context, d),
                 const Divider(height: 24),
                 _guiaRemision(context, d),
-                if (_nBultos != 0) ...[const Divider(height: 24), _etiquetas(context, d, n)],
+                if (_nBultos != 0) ...[
+                  const Divider(height: 24),
+                  KeyedSubtree(key: _loQueSigue, child: _etiquetas(context, d, n)),
+                ],
                 const SizedBox(height: 4),
                 if (d.historial.isNotEmpty) ...[const Divider(height: 24), ..._seguimiento(context, d)],
               ],
@@ -661,10 +696,14 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
           child: TextField(
             key: const Key('bultos'),
             controller: _bultos,
+            focusNode: _bultosFoco,
             enabled: d.editaBultos,
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
-            onChanged: (_) => _alCambiar(),
+            onChanged: (_) {
+              _alCambiar();
+              _bajarTeclado();
+            },
             decoration: _pildora(context),
           ),
         ),

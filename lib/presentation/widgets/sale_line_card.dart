@@ -3,8 +3,11 @@ import 'package:flutter/services.dart';
 
 import '../../core/utils/format.dart';
 import '../../domain/entities/sale_entity.dart';
+import '../../domain/entities/stock_manage_entity.dart';
 import '../../theme/app_theme.dart';
 import '../components/components.dart';
+import 'product_image.dart';
+import 'product_image_viewer.dart';
 
 /// Una línea de la venta como tarjeta: foto del producto, insignia con el código, nombre, precio
 /// unitario, cantidad con − / +, el total de la línea y el basurero para quitarla.
@@ -692,6 +695,213 @@ class _DiscountChip extends StatelessWidget {
           ),
         ),
       ),
+      ),
+    );
+  }
+}
+
+/// Un producto agregado a un traslado: la misma tarjeta del carrito de Ventas, con su foto y sin precio ni lápiz
+/// (pedido del cliente, 15/12): código, nombre, cuánto hay en cada almacén, la cantidad con − / + y el basurero.
+class TransferLineCard extends StatefulWidget {
+  final StockTransferLine line;
+
+  /// ¿El producto está en el almacén de origen? Si no, no se transfiere (la web lo pinta de rojo).
+  final bool considered;
+  final int? from;
+  final String fromName;
+  final int? to;
+  final String toName;
+  final bool enabled;
+  final ValueChanged<StockTransferLine> onChanged;
+  final VoidCallback onRemove;
+
+  const TransferLineCard({
+    super.key,
+    required this.line,
+    required this.considered,
+    required this.from,
+    required this.fromName,
+    required this.to,
+    required this.toName,
+    required this.enabled,
+    required this.onChanged,
+    required this.onRemove,
+  });
+
+  @override
+  State<TransferLineCard> createState() => _TransferLineCardState();
+}
+
+class _TransferLineCardState extends State<TransferLineCard> {
+  late final _quantity = TextEditingController(text: formatQuantity(widget.line.cantidad));
+
+  @override
+  void didUpdateWidget(TransferLineCard old) {
+    super.didUpdateWidget(old);
+    // La cantidad cambió desde fuera (los botones, o bajó al cambiar de origen).
+    final typed = double.tryParse(_quantity.text.replaceAll(',', '.')) ?? 0;
+    if (widget.line.cantidad != typed && widget.line.cantidad != old.line.cantidad) {
+      _quantity.text = formatQuantity(widget.line.cantidad);
+    }
+  }
+
+  @override
+  void dispose() {
+    _quantity.dispose();
+    super.dispose();
+  }
+
+  void _set(double value) => widget.onChanged(widget.line.copyWith(cantidad: value));
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final p = widget.line.product;
+    final cantidad = widget.line.cantidad;
+    final from = widget.from;
+    final to = widget.to;
+    final max = from == null ? 0.0 : p.stockEn(from);
+
+    String? error;
+    if (widget.considered) {
+      if (cantidad < 1) {
+        error = 'Mínimo 1';
+      } else if (cantidad > max) {
+        error = 'Stock insuficiente (máx. ${formatQuantity(max)})';
+      }
+    }
+
+    OutlineInputBorder borde(Color color, [double ancho = 1]) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(color: color, width: ancho),
+    );
+    final detalle = theme.textTheme.bodySmall?.copyWith(
+      color: scheme.onSurfaceVariant,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 12, 8, 8),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: widget.considered && error == null ? scheme.outlineVariant : scheme.error),
+        boxShadow: dark
+            ? null
+            : [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 14, offset: const Offset(0, 4))],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              p.imagen == null
+                  ? const ProductImagePlaceholder(size: 64, radius: 12)
+                  : Semantics(
+                      button: true,
+                      label: 'Ver la imagen de ${p.name}',
+                      child: GestureDetector(
+                        onTap: () => openProductImage(context, path: p.imagen!, title: p.name, code: p.codigo),
+                        child: ProductImage(path: p.imagen!, size: 64, radius: 12),
+                      ),
+                    ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _CodeBadge(text: p.codigo, free: false),
+                    const SizedBox(height: 4),
+                    Text(
+                      p.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.2),
+                    ),
+                    const SizedBox(height: 2),
+                    if ((p.marca ?? '').isNotEmpty) Text(p.marca!, style: detalle),
+                    if (from != null)
+                      Text(
+                        '${widget.fromName}: ${formatQuantity(p.stockEn(from))}'
+                        '${to == null ? '' : '  ·  ${widget.toName}: ${formatQuantity(p.stockEn(to))}'}',
+                        key: ValueKey('stocks-${p.id}'),
+                        style: detalle,
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              if (widget.considered) ...[
+                _RoundButton(
+                  tooltip: 'Menos',
+                  icon: Icons.remove,
+                  onPressed: widget.enabled && cantidad > 1 ? () => _set(cantidad - 1 < 1 ? 1 : cantidad - 1) : null,
+                ),
+                SizedBox(
+                  width: 64,
+                  child: TextField(
+                    key: const ValueKey('campo-cantidad'),
+                    controller: _quantity,
+                    enabled: widget.enabled,
+                    textAlign: TextAlign.center,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d{0,7}([.,]\d{0,2})?'))],
+                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      filled: true,
+                      fillColor: theme.inputDecorationTheme.fillColor,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 9),
+                      border: borde(scheme.outlineVariant),
+                      enabledBorder: borde(scheme.outlineVariant),
+                      focusedBorder: borde(scheme.primary, 1.5),
+                    ),
+                    onChanged: (text) => _set(double.tryParse(text.replaceAll(',', '.')) ?? 0),
+                  ),
+                ),
+                _RoundButton(
+                  tooltip: 'Más',
+                  icon: Icons.add,
+                  filled: true,
+                  onPressed: widget.enabled && cantidad + 1 <= max ? () => _set(cantidad + 1) : null,
+                ),
+              ] else
+                Expanded(
+                  child: Text(
+                    'No está en ${widget.fromName}: no se transfiere',
+                    key: const ValueKey('fuera-del-origen'),
+                    style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
+                  ),
+                ),
+              if (widget.considered) const Spacer(),
+              _RoundButton(
+                tooltip: 'Quitar',
+                icon: Icons.delete_outline,
+                neutral: true,
+                onPressed: widget.enabled ? widget.onRemove : null,
+              ),
+            ],
+          ),
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, right: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.warning_amber_rounded, size: 16, color: scheme.error),
+                  const SizedBox(width: 6),
+                  Expanded(child: Text(error, style: theme.textTheme.bodySmall?.copyWith(color: scheme.error))),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }

@@ -90,6 +90,20 @@ DespachoPreparacion despachoPreparacionFromJson(Map<String, dynamic> j, {require
     codigo: _text(j['codigo']),
     esChofer: _bool(j['esChofer']),
     anulado: anulacionFromJson(j['anulado']),
+    verificaciones: j['verificaciones'] is List
+        ? [
+            for (final v in _maps(j['verificaciones']))
+              DespachoRecuento(
+                numero: _int(v['numero']) ?? 2,
+                productos: {
+                  for (final id in (v['productos'] is List ? v['productos'] as List : const []))
+                    if (_int(id) != null) _int(id)!,
+                },
+                por: _text(v['por']),
+                finalizada: _bool(v['finalizada']),
+              ),
+          ]
+        : null,
   );
 }
 
