@@ -15,11 +15,12 @@ import '../widgets/inicio_ceo_view.dart';
 import '../widgets/inicio_executive_view.dart';
 import '../widgets/inicio_team_view.dart';
 import '../widgets/inicio_widgets.dart';
+import 'despachos/despacho_inicio_view.dart';
 
 /// Módulo Inicio: el Dashboard de la web. Según el rol del usuario muestra su resumen (Vendedor →
 /// "Ejecutivo", Jefe Comercial → "Jefe", CEO → "CEO"), con el switch cuando tiene más de un
-/// perfil y arrancando en el cargo más alto. Los demás (y el Jefe de Almacén, que no ve importes)
-/// ven la pantalla de siempre: el resumen de ventas del mes por almacén.
+/// perfil y arrancando en el cargo más alto. El auxiliar, el chofer y el Jefe de Almacén ven la productividad del
+/// despacho (`DespachoInicioView`). Los demás, la pantalla de siempre: el resumen de ventas del mes por almacén.
 class InicioPage extends StatefulWidget {
   const InicioPage({super.key});
 
@@ -76,11 +77,13 @@ class _InicioPageState extends State<InicioPage> {
 
     return Column(
       children: [
-        const AppPageHeader(
+        AppPageHeader(
           icon: Icons.home_outlined,
           title: 'Inicio',
-          subtitle: 'Resumen',
-          trailing: AppAccountMenu(),
+          subtitle: view != InicioView.despacho
+              ? 'Resumen'
+              : (inicio.esJefeAlmacen ? 'Gestión de almacén' : 'Mi productividad'),
+          trailing: const AppAccountMenu(),
         ),
         if (inicio.hasSwitch)
           Padding(
@@ -93,7 +96,14 @@ class _InicioPageState extends State<InicioPage> {
         if (inicio.usesRange) _toolbar(inicio),
         if (inicio.loading && hasData) const LinearProgressIndicator(minHeight: 2),
         if (inicio.showingCache) _cacheNote(inicio),
-        Expanded(child: _body(inicio, view)),
+        Expanded(
+          child: view == InicioView.despacho
+              ? DespachoInicioView(
+                  jefe: inicio.esJefeAlmacen,
+                  nombre: context.read<AuthProvider>().session?.user.name ?? '',
+                )
+              : _body(inicio, view),
+        ),
       ],
     );
   }
@@ -125,6 +135,7 @@ class _InicioPageState extends State<InicioPage> {
     InicioView.ejecutivo => inicio.executive,
     InicioView.jefe => inicio.team,
     InicioView.ceo => inicio.ceo,
+    InicioView.despacho => null,
   };
 
   Widget _toolbar(InicioProvider inicio) {
@@ -218,6 +229,8 @@ class _InicioPageState extends State<InicioPage> {
         InicioCeoView(data: inicio.ceo!),
         subtitle: 'Panorama general de ${inicio.ceo!.empresa}',
       ),
+      // Se dibuja aparte: trae sus propios datos.
+      InicioView.despacho => const SizedBox.shrink(),
     };
 
     return RefreshIndicator(

@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import '../../core/constants/api_constants.dart';
 import '../../core/network/api_request.dart';
 import '../../domain/entities/despacho_entity.dart';
+import '../../domain/entities/despacho_inicio_entity.dart';
 import '../../domain/entities/despacho_reporte_entity.dart';
 import '../models/despacho_reporte_model.dart';
 
@@ -21,6 +22,14 @@ abstract class DespachoReporteRemoteDataSource {
     required PeriodoMeses periodo,
     EstadoIncidencia? estado,
     String? motivo,
+  });
+
+  Future<InicioDespacho> getInicio(
+    String token, {
+    required DateTime desde,
+    required DateTime hasta,
+    ParteDespacho? parte,
+    int? personaId,
   });
 }
 
@@ -73,6 +82,28 @@ class DespachoReporteRemoteDataSourceImpl implements DespachoReporteRemoteDataSo
         ..._periodo(periodo, null),
         if (estado != null) 'estado': estado.key,
         'motivo': ?motivo,
+      }),
+      token,
+    ),
+  );
+
+  static String _dia(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  @override
+  Future<InicioDespacho> getInicio(
+    String token, {
+    required DateTime desde,
+    required DateTime hasta,
+    ParteDespacho? parte,
+    int? personaId,
+  }) async => inicioDespachoFromJson(
+    await _get(
+      _uri('/inicio', {
+        'desde': _dia(desde),
+        'hasta': _dia(hasta),
+        'tipo': ?parte?.key,
+        if (personaId != null) 'persona_id': '$personaId',
       }),
       token,
     ),

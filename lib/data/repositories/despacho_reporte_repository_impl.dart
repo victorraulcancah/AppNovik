@@ -1,6 +1,7 @@
 import '../../core/errors/failures.dart';
 import '../../core/utils/either.dart';
 import '../../domain/entities/despacho_entity.dart';
+import '../../domain/entities/despacho_inicio_entity.dart';
 import '../../domain/entities/despacho_reporte_entity.dart';
 import '../../domain/repositories/despacho_reporte_repository.dart';
 import '../datasources/auth_local_datasource.dart';
@@ -34,4 +35,14 @@ class DespachoReporteRepositoryImpl with TokenGuard implements DespachoReporteRe
     EstadoIncidencia? estado,
     String? motivo,
   }) => withToken((token) => remoteDataSource.getIncidencias(token, periodo: periodo, estado: estado, motivo: motivo));
+
+  @override
+  Future<Either<Failure, InicioDespacho>> getInicio({
+    required DateTime desde,
+    required DateTime hasta,
+    ParteDespacho? parte,
+    int? personaId,
+  }) => withToken(
+    (token) => remoteDataSource.getInicio(token, desde: desde, hasta: hasta, parte: parte, personaId: personaId),
+  );
 }

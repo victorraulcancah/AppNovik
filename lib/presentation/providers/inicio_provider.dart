@@ -18,6 +18,10 @@ enum InicioView {
   ceo('CEO'),
   jefe('Jefe'),
   ejecutivo('Ejecutivo'),
+
+  /// Auxiliar, chofer y jefe de almacén: su productividad. La pide su propia pantalla (`DespachoInicioView`), no este
+  /// proveedor.
+  despacho('Despacho'),
   general('General');
 
   final String label;
@@ -131,17 +135,21 @@ class InicioProvider extends ChangeNotifier {
   DateTime get now => _now();
 
   /// Las vistas que el usuario puede ver, del cargo más alto al más bajo (en ese orden se
-  /// muestran). Sin ninguna de esas (y para el Jefe de Almacén, que no ve importes), la pantalla
+  /// muestran). El Jefe de Almacén, que no ve importes, solo la del despacho. Sin ninguna, la pantalla
   /// general.
   List<InicioView> get views => _viewsFor(_roles);
 
+  /// Ve el despacho de todo su equipo, no solo el suyo.
+  bool get esJefeAlmacen => _roles.contains('jefe de almacén');
+
   /// [roles] va en minúsculas.
   static List<InicioView> _viewsFor(Set<String> roles) {
-    if (roles.contains('jefe de almacén')) return const [InicioView.general];
+    if (roles.contains('jefe de almacén')) return const [InicioView.despacho];
     final result = [
       if (roles.contains('ceo empresa')) InicioView.ceo,
       if (roles.contains('jefe comercial')) InicioView.jefe,
       if (roles.contains('vendedor')) InicioView.ejecutivo,
+      if (roles.contains('auxiliar almacen') || roles.contains('chofer')) InicioView.despacho,
     ];
     return result.isEmpty ? const [InicioView.general] : result;
   }
@@ -156,8 +164,8 @@ class InicioProvider extends ChangeNotifier {
   /// Hay que elegir entre varios perfiles (el switch de la web).
   bool get hasSwitch => views.length > 1;
 
-  /// El rango no aplica a la pantalla general: siempre es el mes en curso.
-  bool get usesRange => view != InicioView.general;
+  /// El rango no aplica a la pantalla general (siempre es el mes en curso) ni a la del despacho (tiene el suyo).
+  bool get usesRange => view != InicioView.general && view != InicioView.despacho;
 
   DateTimeRange get dates => _datesFor(range, _custom);
 
@@ -222,7 +230,7 @@ class InicioProvider extends ChangeNotifier {
 
   /// Carga la vista de la pantalla si aún no tiene datos al día.
   Future<void> ensureLoaded() async {
-    if (_companyId == null || loading) return;
+    if (_companyId == null || loading || view == InicioView.despacho) return;
     if (!_stale.contains(view) && _hasData(view)) return;
     await refresh();
   }
@@ -232,6 +240,7 @@ class InicioProvider extends ChangeNotifier {
     InicioView.ejecutivo => executive != null,
     InicioView.jefe => team != null,
     InicioView.ceo => ceo != null,
+    InicioView.despacho => true,
   };
 
   Future<void> selectView(InicioView value) {
@@ -280,6 +289,10 @@ class InicioProvider extends ChangeNotifier {
 
     final roles = {for (final r in hint.roles) r.toLowerCase()};
     final firstView = _viewsFor(roles).first;
+    if (firstView == InicioView.despacho) {
+      _prefetch = null;
+      return;
+    }
     final r = _datesFor(ReportRange.esteMes, null);
     _prefetch = _Prefetch(
       userId: hint.id,
@@ -318,6 +331,7 @@ class InicioProvider extends ChangeNotifier {
       InicioView.ejecutivo => _outcome(await _getExecutive(r.start, r.end)),
       InicioView.jefe => _outcome(await _getTeam(r.start, r.end)),
       InicioView.ceo => _outcome(await _getCeo(r.start, r.end, sucursal: sucursal)),
+      InicioView.despacho => (failure: null, data: null),
     };
   }
 
@@ -331,6 +345,8 @@ class InicioProvider extends ChangeNotifier {
         team = data as TeamSummaryEntity;
       case InicioView.ceo:
         ceo = data as CeoSummaryEntity;
+      case InicioView.despacho:
+        break;
     }
   }
 
@@ -347,6 +363,7 @@ class InicioProvider extends ChangeNotifier {
       InicioView.ejecutivo => sameRange((cached as ExecutiveSummaryEntity).desde, cached.hasta),
       InicioView.jefe => sameRange((cached as TeamSummaryEntity).desde, cached.hasta),
       InicioView.ceo => sucursal == null && sameRange((cached as CeoSummaryEntity).desde, cached.hasta),
+      InicioView.despacho => false,
     };
   }
 
@@ -362,6 +379,7 @@ class InicioProvider extends ChangeNotifier {
         InicioView.ejecutivo => await cache.executive(),
         InicioView.jefe => await cache.team(),
         InicioView.ceo => await cache.ceo(),
+        InicioView.despacho => null,
       };
     } catch (_) {
       return;
@@ -376,8 +394,8 @@ class InicioProvider extends ChangeNotifier {
 
   /// Vuelve a pedir la vista de la pantalla.
   Future<void> refresh() async {
-    if (_companyId == null) return;
     final current = view;
+    if (_companyId == null || current == InicioView.despacho) return;
     final request = ++_request;
     loading = true;
     error = null;

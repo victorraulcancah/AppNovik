@@ -1,4 +1,5 @@
 import '../../domain/entities/despacho_entity.dart';
+import '../../domain/entities/despacho_inicio_entity.dart';
 import '../../domain/entities/despacho_reporte_entity.dart';
 import 'despacho_model.dart' show incidenciaDespachoFromJson;
 
@@ -99,6 +100,44 @@ ResumenDespachos resumenDespachosFromJson(Map<String, dynamic> j) {
     personas: _personas(j['personas']),
     diasRetraso: _intOrNull(j['diasRetraso']) ?? 2,
     puedeAbrir: j['puedeAbrir'] == true,
+  );
+}
+
+CifrasDespacho _cifras(Map<String, dynamic> j) => CifrasDespacho(
+  pedidos: _int(j['pedidos']),
+  unidades: _int(j['unidades']),
+  bultos: _int(j['bultos']),
+  porDia: _double(j['porDia']),
+  minutos: _int(j['minutos']),
+  rutas: _int(j['rutas']),
+  exitosas: j['exitosas'] == null ? null : _double(j['exitosas']),
+);
+
+/// `ProductividadDespachosController::inicio`.
+InicioDespacho inicioDespachoFromJson(Map<String, dynamic> j) {
+  final parte = ParteDespacho.desde(j['tipo']) ?? ParteDespacho.almacen;
+  final puestos = j['puestos'];
+  final partes = [if (puestos is List) for (final p in puestos) ?ParteDespacho.desde(p)];
+  return InicioDespacho(
+    parte: parte,
+    partes: partes.isEmpty ? [parte] : partes,
+    totales: _cifras(_map(j['totales'])),
+    incidencias: j['incidencias'] is Map
+        ? [
+            for (final m in _list(_map(j['incidencias'])['motivos']))
+              MotivoIncidencias(nombre: _text(m['nombre']) ?? '—', cantidad: _int(m['cantidad'])),
+          ]
+        : null,
+    equipo: j['equipo'] is List
+        ? [
+            for (final t in _list(j['equipo']))
+              TrabajadorEquipo(id: _int(t['id']), nombre: _text(t['nombre']) ?? '—', cifras: _cifras(t)),
+          ]
+        : null,
+    actividad: [
+      for (final d in _list(j['actividad']))
+        if (_date(d['fecha']) case final fecha?) DiaActividad(fecha: fecha, pedidos: _int(d['pedidos'])),
+    ],
   );
 }
 

@@ -1,6 +1,7 @@
 import '../../core/errors/failures.dart';
 import '../../core/utils/either.dart';
 import '../entities/despacho_entity.dart';
+import '../entities/despacho_inicio_entity.dart';
 import '../entities/despacho_reporte_entity.dart';
 
 /// Reporte de despachos (pestaña Reportes de la Gestión de despachos): Resumen, Productividad e Incidencias, por meses.
@@ -20,5 +21,14 @@ abstract class DespachoReporteRepository {
     required PeriodoMeses periodo,
     EstadoIncidencia? estado,
     String? motivo,
+  });
+
+  /// El Inicio del auxiliar, el chofer o el jefe de almacén entre esos días; con [personaId], el de un trabajador (solo el
+  /// jefe). Sin [parte], la primera que le toca.
+  Future<Either<Failure, InicioDespacho>> getInicio({
+    required DateTime desde,
+    required DateTime hasta,
+    ParteDespacho? parte,
+    int? personaId,
   });
 }

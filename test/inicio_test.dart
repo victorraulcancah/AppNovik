@@ -748,10 +748,19 @@ void main() {
       expect(_provider(_FakeRepo(), roles: ['JEFE COMERCIAL', 'Vendedor']).view, InicioView.jefe);
     });
 
-    test('el Jefe de Almacén y los demás roles ven la pantalla general', () {
-      expect(viewsOf(['jefe de almacén']), [InicioView.general]);
+    test('el auxiliar, el chofer y el Jefe de Almacén ven la productividad del despacho', () {
+      expect(viewsOf(['auxiliar almacen']), [InicioView.despacho]);
+      expect(viewsOf(['CHOFER', 'auxiliar almacen']), [InicioView.despacho]);
+      expect(viewsOf(['Vendedor', 'CHOFER']), [InicioView.ejecutivo, InicioView.despacho]);
+      expect(viewsOf(['jefe de almacén']), [InicioView.despacho]);
       // El Jefe de Almacén no ve importes aunque tenga otro rol.
-      expect(viewsOf(['jefe de almacén', 'Vendedor']), [InicioView.general]);
+      expect(viewsOf(['jefe de almacén', 'Vendedor']), [InicioView.despacho]);
+      expect(_provider(_FakeRepo(), roles: ['jefe de almacén']).esJefeAlmacen, isTrue);
+      expect(_provider(_FakeRepo(), roles: ['CHOFER']).esJefeAlmacen, isFalse);
+      expect(_provider(_FakeRepo(), roles: ['CHOFER']).usesRange, isFalse);
+    });
+
+    test('los demás roles ven la pantalla general', () {
       expect(viewsOf(['Cajero']), [InicioView.general]);
       expect(viewsOf([]), [InicioView.general]);
       expect(_provider(_FakeRepo(), roles: ['Cajero']).hasSwitch, isFalse);
@@ -862,7 +871,7 @@ void main() {
 
     test('la pantalla general no usa el rango y pide los almacenes', () async {
       final repo = _FakeRepo();
-      final p = _provider(repo, roles: ['jefe de almacén']);
+      final p = _provider(repo, roles: ['Cajero']);
 
       await p.ensureLoaded();
 
@@ -1178,8 +1187,8 @@ void main() {
       expect(repo.executiveCalls.last, (DateTime(2026, 9, 1), DateTime(2026, 9, 30)));
     });
 
-    testWidgets('Jefe de Almacén: la pantalla de siempre, sin rango ni switch', (tester) async {
-      await pump(tester, roles: ['jefe de almacén']);
+    testWidgets('Cajero: la pantalla de siempre, sin rango ni switch', (tester) async {
+      await pump(tester, roles: ['Cajero']);
 
       expect(find.text('Resumen de Ventas OCTUBRE / 2026'), findsOneWidget);
       expect(find.text('S/. 1,800.50'), findsOneWidget);
@@ -1313,7 +1322,7 @@ void main() {
       'Ejecutivo (Vendedor)': ['Vendedor'],
       'Jefe (JEFE COMERCIAL)': ['JEFE COMERCIAL'],
       'CEO (Ceo Empresa)': ['Ceo Empresa'],
-      'general (jefe de almacén)': ['jefe de almacén'],
+      'general (Cajero)': ['Cajero'],
     };
 
     for (final entry in views.entries) {
@@ -1381,8 +1390,8 @@ void main() {
       });
     }
 
-    testWidgets('la pantalla general (jefe de almacén) no tiene ayudas', (tester) async {
-      await pumpPage(tester, roles: const ['jefe de almacén']);
+    testWidgets('la pantalla general (Cajero) no tiene ayudas', (tester) async {
+      await pumpPage(tester, roles: const ['Cajero']);
       expect(find.byTooltip('Ayuda'), findsNothing);
     });
 
@@ -1569,14 +1578,19 @@ void main() {
       expect(repo.started, ['ejecutivo', 'ejecutivo']);
     });
 
-    test('elige la vista como Inicio: CEO si tiene varios perfiles, y general para el jefe de almacén', () async {
+    test('elige la vista como Inicio: CEO si tiene varios perfiles, y general para el cajero', () async {
       final both = _GatedRepo();
       _bare(both).prefetch(const UserEntity(id: 9, name: 'Ana', usuario: 'ana', roles: ['Vendedor', 'Ceo Empresa'], companyId: 7));
       expect(both.started, ['ceo']);
 
+      final cashier = _GatedRepo();
+      _bare(cashier).prefetch(const UserEntity(id: 9, name: 'Ana', usuario: 'ana', roles: ['Cajero'], companyId: 7));
+      expect(cashier.started, ['general']);
+
+      // Su pantalla (la del despacho) pide lo suyo al abrirse.
       final warehouse = _GatedRepo();
       _bare(warehouse).prefetch(const UserEntity(id: 9, name: 'Ana', usuario: 'ana', roles: ['Jefe de Almacén'], companyId: 7));
-      expect(warehouse.started, ['general']);
+      expect(warehouse.started, isEmpty);
 
       final boss = _GatedRepo();
       _bare(boss).prefetch(const UserEntity(id: 9, name: 'Ana', usuario: 'ana', roles: ['JEFE COMERCIAL'], companyId: 7));
@@ -1733,7 +1747,7 @@ void main() {
     test('pantalla general: lo guardado aplica siempre (es el mes en curso)', () async {
       final repo = _GatedRepo()..gate = Completer<void>();
       final cache = _FakeCache()..warehouses = warehouseSalesFromJson(_warehousesJson());
-      final p = _bare(repo, cache: cache)..syncSession(_session(roles: const ['jefe de almacén']));
+      final p = _bare(repo, cache: cache)..syncSession(_session(roles: const ['Cajero']));
 
       final load = p.ensureLoaded();
       await _settle();
