@@ -264,7 +264,7 @@ class StockProvider extends ChangeNotifier {
     return refresh();
   }
 
-  /// Excel del almacén elegido (todos sus productos), con la búsqueda actual.
+  /// Excel del almacén elegido, con la búsqueda actual: lo que tiene stock o todo, según el filtro.
   Future<Either<Failure, DownloadedFile>> exportCurrent() async {
     final warehouse = warehouseId;
     if (warehouse == null || exporting) {
@@ -281,6 +281,7 @@ class StockProvider extends ChangeNotifier {
       warehouseId: warehouse,
       priceListId: priceListId,
       search: terms,
+      includeZero: includeZero,
       name: '$name.xlsx',
     );
     exporting = false;

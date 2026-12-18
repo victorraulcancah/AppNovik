@@ -438,8 +438,6 @@ class _Borrador extends ChangeNotifier {
     // Solo lo que existe en los catálogos (un medio que ya no está asignado no queda elegido sin opción).
     if (!info.mediosCobro.any((m) => m.id == b.medioId)) b.medioId = null;
     if (!info.almacenes.any((a) => a.id == b.almacenId)) b.almacenId = null;
-    // El retiro es en el almacén de la venta: el PDF del cliente no pide elegirlo.
-    b.almacenId ??= info.almacenes.firstOrNull?.id;
     if (b.agencia == null) b.agenciaId = null;
     if (b.agencia?.sucursales.any((s) => s.id == b.sucursalId) != true) b.sucursalId = null;
     return b;
@@ -473,12 +471,13 @@ class _Borrador extends ChangeNotifier {
       districtId: dir ? district.value : null,
       direccion: dir ? texto(direccion) : null,
       referencia: dir ? texto(referencia) : null,
-      fechaEntrega: m == ModalidadDespacho.delivery ? fecha : null,
+      // En retiro en tienda es la fecha de retiro, como en la web (pedido del cliente).
+      fechaEntrega: esAgencia ? null : fecha,
       horarioEntrega: m == ModalidadDespacho.delivery && desde != null && hasta != null
           ? '${_horaApi(desde!)} - ${_horaApi(hasta!)}'
           : null,
       agenciaId: esAgencia ? agenciaId : null,
-      agenciaSucursalId: esAgencia ? sucursalId : null,
+      agenciaSucursalId: esAgencia && entregaAgencia != entregaDomicilio ? sucursalId : null,
       entregaAgencia: esAgencia ? entregaAgencia : null,
       pagoFlete: esAgencia ? pagoFlete : null,
       warehouseId: m == ModalidadDespacho.tienda ? almacenId : null,
@@ -642,7 +641,7 @@ class _DespachoInfoBodyState extends State<_DespachoInfoBody> {
       initialDate: actual == null || actual.isBefore(primera) || actual.isAfter(ultima) ? hoy : actual,
       firstDate: primera,
       lastDate: ultima,
-      helpText: 'Fecha de entrega',
+      helpText: b.modalidad == ModalidadDespacho.tienda ? 'Fecha de retiro' : 'Fecha de entrega',
     );
     if (picked != null) b.cambiar(() => b.fecha = picked);
   }
@@ -796,8 +795,9 @@ class _DespachoInfoBodyState extends State<_DespachoInfoBody> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Viene con el del cliente; si recibe otra persona, se cambia (pedido del cliente, 15/12).
+              // Ancho para que "Pasaporte" entre completo.
               SizedBox(
-                width: 112,
+                width: 140,
                 child: DropdownButtonFormField<String>(
                   key: ValueKey('tipo-documento-${b.tipoDocumento}'),
                   initialValue: b.tipoDocumento,
@@ -849,32 +849,28 @@ class _DespachoInfoBodyState extends State<_DespachoInfoBody> {
                   },
                   onChanged: _alEscribirDocumento,
                   onFieldSubmitted: (_) => _buscarDocumento(avisar: true),
-                ),
-              ),
-              if (editable && (b.tipoDocumento == 'dni' || b.tipoDocumento == 'ruc')) ...[
-                const SizedBox(width: 8),
-                ValueListenableBuilder<bool>(
-                  valueListenable: _buscando,
-                  builder: (context, buscando, _) => Tooltip(
-                    message: 'Buscar en RENIEC / SUNAT',
-                    child: SizedBox(
-                      width: 50,
-                      height: 44,
-                      child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          padding: EdgeInsets.zero,
-                          minimumSize: Size.zero,
-                          shape: const StadiumBorder(),
-                        ),
-                        onPressed: buscando ? null : () => _buscarDocumento(avisar: true),
-                        child: buscando
-                            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.search, size: 20),
-                      ),
-                    ),
+                  // La lupa va dentro del campo (pedido del cliente): el número tiene todo el ancho.
+                  decoration: InputDecoration(
+                    suffixIconConstraints: const BoxConstraints(minWidth: 44, minHeight: 24),
+                    suffixIcon: editable && (b.tipoDocumento == 'dni' || b.tipoDocumento == 'ruc')
+                        ? ValueListenableBuilder<bool>(
+                            valueListenable: _buscando,
+                            builder: (context, buscando, _) => IconButton(
+                              tooltip: 'Buscar en RENIEC / SUNAT',
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+                              // Sin el margen de 48 px, que haría este campo más alto que los demás.
+                              style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                              onPressed: buscando ? null : () => _buscarDocumento(avisar: true),
+                              icon: buscando
+                                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                                  : const Icon(Icons.search, size: 20),
+                            ),
+                          )
+                        : null,
                   ),
                 ),
-              ],
+              ),
             ],
           ),
         ),
@@ -919,6 +915,17 @@ class _DespachoInfoBodyState extends State<_DespachoInfoBody> {
                   )
                 : null,
           ),
+          // Primero el tipo de entrega (pedido del cliente, 18/12): a domicilio la sucursal da igual y no sale.
+          const _Etiqueta('Tipo de entrega en destino'),
+          _Opciones<String>(
+            valor: b.entregaAgencia,
+            onChanged: editable ? (v) => b.cambiar(() => b.entregaAgencia = v) : null,
+            opciones: const [
+              _Opcion(entregaRecojo, 'Recojo en agencia', Icons.storefront_outlined),
+              _Opcion(entregaDomicilio, 'Entrega a domicilio', Icons.home_outlined),
+            ],
+          ),
+          _gap,
           DespachoCampo(
             etiqueta: 'Agencia de transporte',
             child: _Lista<int>(
@@ -940,28 +947,20 @@ class _DespachoInfoBodyState extends State<_DespachoInfoBody> {
               padding: const EdgeInsets.only(left: 6, top: 4),
               child: Text('Todavía no hay agencias: agrégalas en Gestionar', style: pequeno),
             ),
-          _entre,
-          DespachoCampo(
-            etiqueta: 'Sucursal de destino',
-            child: _Lista<int>(
-              key: ValueKey('sucursal-${b.agenciaId}-${b.sucursalId}-${identityHashCode(b.agencias)}'),
-              hint: 'Seleccionar sucursal',
-              value: b.sucursal?.id,
-              items: [for (final s in b.sucursalesOfrecidas) (id: s.id, nombre: s.nombre)],
-              onChanged: editable ? (v) => b.cambiar(() => b.sucursalId = v) : null,
-              validator: (v) => v == null ? 'Requerido' : null,
+          if (b.entregaAgencia != entregaDomicilio) ...[
+            _entre,
+            DespachoCampo(
+              etiqueta: 'Sucursal de destino',
+              child: _Lista<int>(
+                key: ValueKey('sucursal-${b.agenciaId}-${b.sucursalId}-${identityHashCode(b.agencias)}'),
+                hint: 'Seleccionar sucursal',
+                value: b.sucursal?.id,
+                items: [for (final s in b.sucursalesOfrecidas) (id: s.id, nombre: s.nombre)],
+                onChanged: editable ? (v) => b.cambiar(() => b.sucursalId = v) : null,
+                validator: (v) => v == null ? 'Requerido' : null,
+              ),
             ),
-          ),
-          _gap,
-          const _Etiqueta('Tipo de entrega en destino'),
-          _Opciones<String>(
-            valor: b.entregaAgencia,
-            onChanged: editable ? (v) => b.cambiar(() => b.entregaAgencia = v) : null,
-            opciones: const [
-              _Opcion(entregaRecojo, 'Recojo en agencia', Icons.storefront_outlined),
-              _Opcion(entregaDomicilio, 'Entrega a domicilio', Icons.home_outlined),
-            ],
-          ),
+          ],
           _gap,
           const _Etiqueta('Pago del flete'),
           FormField<String>(
@@ -1046,6 +1045,39 @@ class _DespachoInfoBodyState extends State<_DespachoInfoBody> {
               ),
             ),
           ],
+        ],
+
+        // Lugar y fecha de retiro, como en la web (video del cliente del 18/12).
+        if (b.modalidad == ModalidadDespacho.tienda) ...[
+          const _Titulo('Datos de retiro', icono: Icons.storefront_outlined),
+          DespachoCampo(
+            etiqueta: 'Lugar de retiro',
+            child: _Lista<int>(
+              key: ValueKey('retiro-${b.almacenId}'),
+              hint: 'Seleccionar almacén',
+              value: b.almacenId,
+              items: [for (final a in info.almacenes) (id: a.id, nombre: a.nombre)],
+              onChanged: editable ? (v) => b.cambiar(() => b.almacenId = v) : null,
+              validator: (v) => v == null ? 'Requerido' : null,
+            ),
+          ),
+          // La dirección del almacén: siempre ocupa dos líneas, para que al cambiarlo nada se mueva.
+          Padding(
+            padding: const EdgeInsets.only(left: 6, top: 4),
+            child: Stack(
+              children: [
+                Text('\n', style: pequeno),
+                Text(
+                  info.almacenes.where((a) => a.id == b.almacenId).firstOrNull?.direccion ?? '',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: pequeno,
+                ),
+              ],
+            ),
+          ),
+          _entre,
+          DespachoCampo(etiqueta: 'Fecha de retiro (opcional)', child: _campoFecha(b, editable)),
         ],
 
         const _Titulo('Indicaciones de despacho'),

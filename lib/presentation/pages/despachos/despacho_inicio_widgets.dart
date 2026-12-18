@@ -349,16 +349,9 @@ class CifrasDespachoPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  equipo ? 'Total de pedidos $hecho' : 'Pedidos $hecho',
-                  style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-                ),
-              ),
-              Icon(iconoParte(parte), color: azul),
-            ],
+          Text(
+            equipo ? 'Total de pedidos $hecho' : 'Pedidos $hecho',
+            style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
           ),
           AppCountUp(
             value: cifras.pedidos.toDouble(),
@@ -424,10 +417,14 @@ class CifrasDespachoPanel extends StatelessWidget {
   }
 }
 
-/// Las incidencias por motivo, con el total en rojo. Solo para el jefe.
+/// Las incidencias por motivo, con el total en rojo. Solo para el jefe. Con [onTap], lleva al reporte.
 class IncidenciasDespachoPanel extends StatelessWidget {
   final InicioDespacho data;
-  const IncidenciasDespachoPanel({super.key, required this.data});
+  final VoidCallback? onTap;
+  const IncidenciasDespachoPanel({super.key, required this.data, this.onTap});
+
+  /// Alto de cuatro motivos: al pasar de Almacén a Reparto, que tiene tres, nada se mueve.
+  static const _lugares = 4;
 
   @override
   Widget build(BuildContext context) {
@@ -435,7 +432,23 @@ class IncidenciasDespachoPanel extends StatelessWidget {
     final scheme = theme.colorScheme;
     final total = data.totalIncidencias;
     final rojo = theme.brightness == Brightness.dark ? const Color(0xFFFDA4AF) : const Color(0xFFDC2626);
-    return InicioPanel(
+    final motivos = data.incidencias ?? const <MotivoIncidencias>[];
+    Widget fila(MotivoIncidencias i) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(i.nombre, style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
+          ),
+          Text(
+            entero(i.cantidad),
+            style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w800, fontFeatures: _tabular),
+          ),
+        ],
+      ),
+    );
+    final contenido = Padding(
+      padding: const EdgeInsets.all(16),
       child: Column(
         children: [
           Row(
@@ -450,29 +463,25 @@ class IncidenciasDespachoPanel extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                 ),
               ),
+              if (onTap != null) Icon(Icons.chevron_right, size: 18, color: scheme.onSurfaceVariant),
             ],
           ),
           const SizedBox(height: 6),
-          for (final i in data.incidencias ?? const <MotivoIncidencias>[])
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      i.nombre,
-                      style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                  ),
-                  Text(
-                    entero(i.cantidad),
-                    style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w800, fontFeatures: _tabular),
-                  ),
-                ],
-              ),
-            ),
+          for (final i in motivos) fila(i),
+          if (motivos.isNotEmpty)
+            for (var n = motivos.length; n < _lugares; n++)
+              Visibility.maintain(visible: false, child: fila(motivos.first)),
         ],
       ),
+    );
+    return InicioPanel(
+      padding: EdgeInsets.zero,
+      child: onTap == null
+          ? contenido
+          : Tooltip(
+              message: 'Ver el reporte de incidencias',
+              child: InkWell(onTap: onTap, child: contenido),
+            ),
     );
   }
 }

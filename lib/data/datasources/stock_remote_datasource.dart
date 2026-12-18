@@ -19,6 +19,7 @@ abstract class StockRemoteDataSource {
     required int warehouseId,
     int? priceListId,
     required List<String> search,
+    required bool includeZero,
   });
   Future<StockPageModel> getStock({
     required String token,
@@ -86,12 +87,14 @@ class StockRemoteDataSourceImpl implements StockRemoteDataSource {
     required int warehouseId,
     int? priceListId,
     required List<String> search,
+    required bool includeZero,
   }) {
-    // Igual que la web: el Excel trae todos los productos del almacén y solo lo acota la búsqueda.
+    // Igual que la web: el Excel trae solo lo que tiene stock, salvo que se pidan también los demás.
     final uri = Uri.parse('${ApiConstants.baseUrl}/almacenes/export').replace(queryParameters: {
       'warehouse_id': ['$warehouseId'],
       if (priceListId != null) 'list_price_id': ['$priceListId'],
       if (search.isNotEmpty) 'search[]': search,
+      if (includeZero) 'include_0': ['true'],
     });
     return sendApiBytes(() => client.post(uri, headers: ApiConstants.authHeaders(token)));
   }

@@ -12,11 +12,14 @@ import 'despacho_reporte_widgets.dart';
 /// Reporte de despachos → Incidencias (pedido del cliente): los totales por estado (también filtran), los principales
 /// motivos (al tocarlos, filtran) y el listado; cada incidencia abre "Resolver incidencia" (o su detalle, si ya está
 /// resuelta o el usuario no resuelve). El filtro lo aplica el servidor: los totales y los motivos siempre cuentan todas
-/// las del periodo.
+/// las del periodo (o, con el selector de arriba, solo las de los auxiliares o los choferes: pedido del cliente, 18/12).
 class DespachoReporteIncidencias extends StatefulWidget {
   final PeriodoMeses periodo;
 
-  const DespachoReporteIncidencias({super.key, required this.periodo});
+  /// Con cuáles abre: las de los auxiliares, las de los choferes o, sin elegir, todas.
+  final TipoProductividad? tipo;
+
+  const DespachoReporteIncidencias({super.key, required this.periodo, this.tipo});
 
   @override
   State<DespachoReporteIncidencias> createState() => _DespachoReporteIncidenciasState();
@@ -30,6 +33,7 @@ class _DespachoReporteIncidenciasState extends State<DespachoReporteIncidencias>
   bool _cargando = false;
   int _pedido = 0;
 
+  late TipoProductividad? _tipo = widget.tipo;
   EstadoIncidencia? _estado;
   String? _motivo;
   bool _todos = false;
@@ -57,6 +61,7 @@ class _DespachoReporteIncidenciasState extends State<DespachoReporteIncidencias>
       periodo: widget.periodo,
       estado: _estado,
       motivo: _motivo,
+      tipo: _tipo,
     );
     if (!mounted || pedido != _pedido) return;
     result.fold(
@@ -76,6 +81,16 @@ class _DespachoReporteIncidenciasState extends State<DespachoReporteIncidencias>
     );
   }
 
+  void _filtrarTipo(TipoProductividad? tipo) {
+    if (tipo == _tipo) return;
+    setState(() {
+      _tipo = tipo;
+      // Cada parte tiene sus motivos: el elegido puede no estar en la otra.
+      _motivo = null;
+    });
+    _cargar();
+  }
+
   void _filtrarEstado(EstadoIncidencia? estado) {
     setState(() => _estado = _estado == estado ? null : estado);
     _cargar();
@@ -89,25 +104,42 @@ class _DespachoReporteIncidenciasState extends State<DespachoReporteIncidencias>
   @override
   Widget build(BuildContext context) {
     final data = _data;
-    if (data == null) return DespachoCargando(error: _cargando ? null : _error, onRetry: _cargar);
-
     return Column(
       children: [
-        SizedBox(height: 2, child: _cargando ? const LinearProgressIndicator(minHeight: 2) : null),
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: _cargar,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 32),
-              children: [
-                for (final hijo in [_totales(data), _motivos(data), _listado(data)])
-                  DespachoAncho(
-                    child: Padding(padding: const EdgeInsets.only(bottom: 16), child: hijo),
-                  ),
-              ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+          child: DespachoAncho(
+            child: SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<TipoProductividad?>(
+                showSelectedIcon: false,
+                selected: {_tipo},
+                onSelectionChanged: (s) => _filtrarTipo(s.first),
+                segments: [
+                  const ButtonSegment(value: null, label: Text('Todas')),
+                  for (final t in TipoProductividad.values) ButtonSegment(value: t, label: Text(t.label)),
+                ],
+              ),
             ),
           ),
+        ),
+        SizedBox(height: 2, child: _cargando && data != null ? const LinearProgressIndicator(minHeight: 2) : null),
+        Expanded(
+          child: data == null
+              ? DespachoCargando(error: _cargando ? null : _error, onRetry: _cargar)
+              : RefreshIndicator(
+                  onRefresh: _cargar,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 32),
+                    children: [
+                      for (final hijo in [_totales(data), _motivos(data), _listado(data)])
+                        DespachoAncho(
+                          child: Padding(padding: const EdgeInsets.only(bottom: 16), child: hijo),
+                        ),
+                    ],
+                  ),
+                ),
         ),
       ],
     );

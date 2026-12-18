@@ -1121,10 +1121,14 @@ class _DatosDelVendedor extends StatelessWidget {
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            dosColumnas(
-              dato('Agencia de transporte', d.agencia, Icons.apartment_outlined),
-              dato('Sucursal de destino', d.sucursal),
-            ),
+            // A domicilio no hay sucursal: el lugar sale con la dirección de entrega.
+            if (domicilio && _con(d.sucursal) == null)
+              dato('Agencia de transporte', d.agencia, Icons.apartment_outlined)
+            else
+              dosColumnas(
+                dato('Agencia de transporte', d.agencia, Icons.apartment_outlined),
+                dato('Sucursal de destino', d.sucursal),
+              ),
             if (domicilio) ...[
               const SizedBox(height: 8),
               fila('Tipo de entrega', 'Entrega a domicilio', icono: Icons.home_outlined, color: despachoAzul(context)),

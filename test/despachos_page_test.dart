@@ -98,6 +98,17 @@ class _Info implements DespachoInfoRepository {
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
+/// Como [_Info], y guarda lo que se confirma.
+class _InfoConfirma extends _Info {
+  ConfirmacionDespacho? enviado;
+  _InfoConfirma(super.info);
+  @override
+  Future<Either<Failure, String>> confirmar(int saleId, ConfirmacionDespacho datos) async {
+    enviado = datos;
+    return Either.right('ok');
+  }
+}
+
 AuthProvider _auth(String rol) {
   final repo = _Auth();
   return AuthProvider(
@@ -503,12 +514,13 @@ void main() {
     );
     await tester.tap(find.text('abrir'));
     await tester.pumpAndSettle();
-    // Viene en retiro (lo habitual de este cliente): interruptor apagado y sin pedir el lugar ni la fecha.
+    // Viene en retiro (lo habitual de este cliente): interruptor apagado, con el lugar y la fecha de retiro.
     expect(find.text('Cobrar al retirar'), findsOneWidget);
     expect(find.text('No cobrar'), findsOneWidget);
     expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
     expect(find.text('Importe por cobrar'), findsNothing);
-    expect(find.text('Lugar de retiro'), findsNothing);
+    expect(find.text('Lugar de retiro'), findsOneWidget);
+    expect(find.text('Fecha de retiro (opcional)'), findsOneWidget);
 
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
@@ -521,6 +533,185 @@ void main() {
     expect(find.byType(Switch), findsNothing);
     expect(find.text('Importe por cobrar'), findsNothing);
     expect(find.text('Tipo de entrega en destino'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('por agencia va primero el tipo de entrega y la sucursal solo sale en recojo', (tester) async {
+    tester.view.physicalSize = const Size(400, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final info = informacionDespachoFromJson({
+      'venta': {'id': 1, 'documento': 'V001-1', 'moneda': 'PEN', 'total': 100},
+      'habitual': {
+        'preferencia': {'modalidad': 'agencia', 'agencia_id': 5, 'agencia_sucursal_id': 8},
+      },
+      'agencias': [
+        {
+          'id': 5,
+          'nombre': 'SHALOM',
+          'activo': true,
+          'sucursales': [
+            {'id': 8, 'nombre': 'SEDE PIURA', 'tipo': 'destino'},
+          ],
+        },
+      ],
+      'estado': 'por_confirmar',
+      'editable': true,
+    });
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: _auth('Admin Empresa')),
+          ChangeNotifierProvider<ClientsProvider>(create: (_) => _Clients()),
+          Provider<DespachoInfoRepository>.value(value: _Info(info)),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showDespachoInfo(context, saleId: 1, documento: 'V001-1'),
+                child: const Text('abrir'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('abrir'));
+    await tester.pumpAndSettle();
+    double alto(String t) => tester.getTopLeft(find.text(t)).dy;
+    expect(alto('Tipo de entrega en destino'), lessThan(alto('Agencia de transporte')));
+    expect(alto('Agencia de transporte'), lessThan(alto('Sucursal de destino')));
+    expect(find.text('SEDE PIURA'), findsOneWidget);
+
+    await tester.tap(find.text('Entrega a domicilio'));
+    await tester.pumpAndSettle();
+    expect(find.text('Agencia de transporte'), findsOneWidget);
+    expect(find.text('Sucursal de destino'), findsNothing);
+    expect(find.text('Dirección de entrega'), findsWidgets);
+
+    // Al volver a recojo, la sucursal elegida sigue ahí.
+    await tester.tap(find.text('Recojo en agencia'));
+    await tester.pumpAndSettle();
+    expect(find.text('SEDE PIURA'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('en retiro en tienda se elige el lugar y la fecha, y la de la web no se pierde', (tester) async {
+    tester.view.physicalSize = const Size(360, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = _InfoConfirma(
+      informacionDespachoFromJson({
+        'venta': {'id': 1, 'documento': 'V001-1', 'moneda': 'PEN', 'total': 100, 'warehouse_id': 1},
+        'cliente': {'nombre': 'ANA RUIZ', 'telefono': '999000000', 'documento': '75415663'},
+        'despacho': {
+          'modalidad': 'tienda',
+          'receptor_documento': '75415663',
+          'receptor_nombre': 'ANA RUIZ',
+          'receptor_telefono': '999000000',
+          'warehouse_id': 1,
+          'fecha_entrega': '2026-12-20',
+        },
+        'almacenes': [
+          {'id': 1, 'name': 'PRINCIPAL', 'direccion': 'AV ARGENTINA 980'},
+          {'id': 2, 'name': 'MALVINAS', 'direccion': 'CAL. PACASMAYO NRO. 255 INT. 202 URB. LIMA INDUSTRIAL LIMA LIMA LIMA'},
+        ],
+        'estado': 'por_confirmar',
+        'editable': true,
+      }),
+    );
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: _auth('Admin Empresa')),
+          ChangeNotifierProvider<ClientsProvider>(create: (_) => _Clients()),
+          Provider<DespachoInfoRepository>.value(value: repo),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showDespachoInfo(context, saleId: 1, documento: 'V001-1'),
+                child: const Text('abrir'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('abrir'));
+    await tester.pumpAndSettle();
+    expect(find.text('Datos de retiro'), findsOneWidget);
+    expect(find.text('AV ARGENTINA 980'), findsOneWidget);
+    expect(find.text('20/12/2026'), findsOneWidget);
+    double separacion() =>
+        tester.getTopLeft(find.text('Fecha de retiro (opcional)')).dy - tester.getTopLeft(find.text('Lugar de retiro')).dy;
+    final antes = separacion();
+
+    await tester.ensureVisible(find.text('PRINCIPAL'));
+    await tester.tap(find.text('PRINCIPAL'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('MALVINAS').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('CAL. PACASMAYO'), findsOneWidget);
+    // La dirección ocupa dos líneas y la fecha no se mueve.
+    expect(separacion(), antes);
+
+    await tester.tap(find.text('Confirmar despacho'));
+    await tester.pumpAndSettle();
+    expect(repo.enviado?.warehouseId, 2);
+    expect(repo.enviado?.fechaEntrega, DateTime(2026, 12, 20));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('la lupa del documento va dentro del campo y el tipo entra completo', (tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final info = informacionDespachoFromJson({
+      'venta': {'id': 1, 'documento': 'V001-1', 'moneda': 'PEN', 'total': 100},
+      'cliente': {'nombre': 'ANA RUIZ', 'telefono': '999000000', 'documento': '20601234567'},
+      'estado': 'por_confirmar',
+      'editable': true,
+    });
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: _auth('Admin Empresa')),
+          ChangeNotifierProvider<ClientsProvider>(create: (_) => _Clients()),
+          Provider<DespachoInfoRepository>.value(value: _Info(info)),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showDespachoInfo(context, saleId: 1, documento: 'V001-1'),
+                child: const Text('abrir'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('abrir'));
+    await tester.pumpAndSettle();
+    final lupa = find.byTooltip('Buscar en RENIEC / SUNAT');
+    final campo = tester.getRect(find.byKey(const Key('documento')));
+    expect(find.descendant(of: find.byKey(const Key('documento')), matching: lupa), findsOneWidget);
+    expect(campo.right, moreOrLessEquals(tester.getRect(find.byKey(const Key('nombre'))).right));
+    expect(campo.height, tester.getSize(find.byKey(const Key('nombre'))).height);
+
+    // Con pasaporte no hay qué buscar: la lupa sale y el campo no se mueve.
+    await tester.tap(find.byKey(const ValueKey('tipo-documento-ruc')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pasaporte').last);
+    await tester.pumpAndSettle();
+    expect(lupa, findsNothing);
+    expect(tester.getRect(find.byKey(const Key('documento'))), campo);
     expect(tester.takeException(), isNull);
   });
 

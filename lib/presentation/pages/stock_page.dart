@@ -106,7 +106,7 @@ class _StockPageState extends State<StockPage> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
-  /// Excel del almacén (todos sus productos), como el botón Exportar de la web.
+  /// Excel del almacén, como el botón de descargar de la web.
   Future<void> _export() async {
     final result = await context.read<StockProvider>().exportCurrent();
     if (!mounted) return;

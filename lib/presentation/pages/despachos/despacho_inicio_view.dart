@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../domain/entities/despacho_inicio_entity.dart';
+import '../../../domain/entities/despacho_reporte_entity.dart';
 import '../../../theme/app_theme.dart';
 import '../../providers/inicio_provider.dart' show InicioView;
 import '../../utils/inicio_copy.dart';
@@ -8,6 +9,7 @@ import '../../widgets/inicio_widgets.dart';
 import 'despacho_equipo_page.dart';
 import 'despacho_inicio_widgets.dart';
 import 'despacho_reporte_widgets.dart';
+import 'despacho_reportes_view.dart';
 
 /// El Inicio de quienes trabajan el despacho (PDF del cliente "dashboard auxiliar, chofer y jefe almacén"). El auxiliar
 /// ve lo que preparó y el chofer lo que entregó; quien es las dos cosas cambia entre Almacén y Reparto. El jefe de
@@ -25,6 +27,16 @@ class DespachoInicioView extends StatefulWidget {
 }
 
 class _DespachoInicioViewState extends State<DespachoInicioView> with CargaInicioDespacho {
+  /// Al reporte, con las de la parte que se está viendo (pedido del cliente, 18/12) y sus meses: el reporte va por meses.
+  void _verIncidencias(ParteDespacho de) {
+    final rango = periodo.rango(DateTime.now());
+    showDespachoReportes(
+      context,
+      incidenciasDe: de == ParteDespacho.almacen ? TipoProductividad.auxiliares : TipoProductividad.choferes,
+      periodo: PeriodoMeses(rango.start, rango.end),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final nombre = firstName(widget.nombre);
@@ -37,7 +49,7 @@ class _DespachoInicioViewState extends State<DespachoInicioView> with CargaInici
       ),
       contenido: (d) => [
         CifrasDespachoPanel(parte: d.parte, cifras: d.totales, equipo: d.equipo != null),
-        if (d.incidencias != null) IncidenciasDespachoPanel(data: d),
+        if (d.incidencias != null) IncidenciasDespachoPanel(data: d, onTap: () => _verIncidencias(d.parte)),
         if (d.equipo case final equipo?)
           _TopEquipo(
             parte: d.parte,

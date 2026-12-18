@@ -22,6 +22,7 @@ abstract class DespachoReporteRemoteDataSource {
     required PeriodoMeses periodo,
     EstadoIncidencia? estado,
     String? motivo,
+    TipoProductividad? tipo,
   });
 
   Future<InicioDespacho> getInicio(
@@ -75,6 +76,7 @@ class DespachoReporteRemoteDataSourceImpl implements DespachoReporteRemoteDataSo
     required PeriodoMeses periodo,
     EstadoIncidencia? estado,
     String? motivo,
+    TipoProductividad? tipo,
   }) async => incidenciasReporteFromJson(
     await _get(
       _uri('/reporte/incidencias', {
@@ -82,6 +84,7 @@ class DespachoReporteRemoteDataSourceImpl implements DespachoReporteRemoteDataSo
         ..._periodo(periodo, null),
         if (estado != null) 'estado': estado.key,
         'motivo': ?motivo,
+        'tipo': ?tipo?.key,
       }),
       token,
     ),

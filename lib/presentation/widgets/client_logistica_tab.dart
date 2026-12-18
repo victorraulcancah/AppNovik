@@ -307,6 +307,14 @@ class _LogisticaTabState extends State<_LogisticaTab> {
             }),
             if (_d.modalidad == ModalidadDespacho.agencia) ...[
               const AppSectionTitle('Agencia'),
+              // Primero el tipo de entrega (pedido del cliente, 18/12): a domicilio la sucursal da igual y no sale.
+              _lista<String>('Tipo de entrega en destino', _d.entregaAgencia, const [
+                (entregaRecojo, 'Recojo en agencia'),
+                (entregaDomicilio, 'Entrega a domicilio'),
+              ], (v) {
+                if (v != null) _d.cambiar(() => _d.entregaAgencia = v);
+              }),
+              _gap,
               _lista<int>('Agencia de transporte', _d.agenciaId, [for (final a in _d.agencias) (a.id, a.nombre)], (v) {
                 if (v == _d.agenciaId) return;
                 _d.cambiar(() {
@@ -320,17 +328,12 @@ class _LogisticaTabState extends State<_LogisticaTab> {
                   child: Text('Sin agencias: regístralas en Despachos > Ajustes.', style: pequeno),
                 ),
               _gap,
-              _lista<int>('Sucursal de destino', _d.sucursalId, [for (final s in _d.sucursales) (s.id, s.nombre)], (v) {
-                _d.cambiar(() => _d.sucursalId = v);
-              }),
-              _gap,
-              _lista<String>('Tipo de entrega en destino', _d.entregaAgencia, const [
-                (entregaRecojo, 'Recojo en agencia'),
-                (entregaDomicilio, 'Entrega a domicilio'),
-              ], (v) {
-                if (v != null) _d.cambiar(() => _d.entregaAgencia = v);
-              }),
-              _gap,
+              if (_d.entregaAgencia != entregaDomicilio) ...[
+                _lista<int>('Sucursal de destino', _d.sucursalId, [for (final s in _d.sucursales) (s.id, s.nombre)], (v) {
+                  _d.cambiar(() => _d.sucursalId = v);
+                }),
+                _gap,
+              ],
               _lista<String>('Pago del flete', _d.pagoFlete, const [
                 (fleteOrigen, 'Flete pagado en origen'),
                 (fleteDestino, 'Flete por pagar en destino'),

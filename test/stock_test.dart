@@ -67,7 +67,7 @@ class _FakeStockRepository implements StockManagementRepository {
   final List<({int userId, int from, int to, List<({int productId, double cantidad})> items})> transfers = [];
   Either<Failure, OtherDocumentEntity>? nextTransfer;
   Either<Failure, List<CatalogItemEntity>>? warehouses;
-  final List<({int warehouseId, int? priceListId, List<String> search, String name})> exports = [];
+  final List<({int warehouseId, int? priceListId, List<String> search, bool includeZero, String name})> exports = [];
 
   @override
   Future<Either<Failure, List<CatalogItemEntity>>> getWarehouses(int companyId) async =>
@@ -90,9 +90,12 @@ class _FakeStockRepository implements StockManagementRepository {
     required int warehouseId,
     int? priceListId,
     List<String> search = const [],
+    bool includeZero = false,
     required String name,
   }) async {
-    exports.add((warehouseId: warehouseId, priceListId: priceListId, search: search, name: name));
+    exports.add(
+      (warehouseId: warehouseId, priceListId: priceListId, search: search, includeZero: includeZero, name: name),
+    );
     return Either.right(DownloadedFile(name: name, bytes: Uint8List.fromList([1, 2, 3])));
   }
 
@@ -449,7 +452,19 @@ void main() {
       expect(repo.exports.single.warehouseId, 2);
       expect(repo.exports.single.priceListId, 11);
       expect(repo.exports.single.search, ['subwoofer']);
+      expect(repo.exports.single.includeZero, isFalse);
       expect(provider.exporting, isFalse);
+    });
+
+    test('con "incluir sin stock" el Excel también los trae', () async {
+      final repo = _FakeStockRepository();
+      final provider = _provider(repo)..syncSession(7, defaultWarehouseId: 2);
+      await provider.ensureLoaded();
+      await provider.setIncludeZero(true);
+
+      await provider.exportCurrent();
+
+      expect(repo.exports.single.includeZero, isTrue);
     });
 
     test('sin almacén elegido no exporta', () async {
@@ -751,6 +766,17 @@ void main() {
       );
 
       expect(sent.url.queryParametersAll.keys.any((k) => k.contains('tipo')), isFalse);
+    });
+
+    test('el Excel pide los agotados solo con includeZero', () async {
+      final ds = source((_) => http.Response.bytes([1], 200));
+
+      await ds.exportStock(token: 'tok', warehouseId: 2, search: const [], includeZero: false);
+      expect(sent.url.path, endsWith('/almacenes/export'));
+      expect(sent.url.queryParameters.containsKey('include_0'), isFalse);
+
+      await ds.exportStock(token: 'tok', warehouseId: 2, search: const [], includeZero: true);
+      expect(sent.url.queryParameters['include_0'], 'true');
     });
 
     test('POST /stock manda el almacén y los datos como la web', () async {

@@ -32,15 +32,29 @@ enum _Atajo {
 /// El primer mes que se ofrece al elegir el rango (la web no pone límite hacia atrás).
 final _primerMes = DateTime(2020, 1);
 
-/// Los reportes en una pantalla completa con su encabezado y la flecha para volver ("Acciones" de Despachos).
-Future<void> showDespachoReportes(BuildContext context) => Navigator.of(context).push(
+/// Los reportes en una pantalla completa con su encabezado y la flecha para volver ("Acciones" de Despachos). Con
+/// [incidenciasDe], abre directo las incidencias de los auxiliares o los choferes (el Inicio del jefe de almacén), en los
+/// meses de [periodo].
+Future<void> showDespachoReportes(
+  BuildContext context, {
+  TipoProductividad? incidenciasDe,
+  PeriodoMeses? periodo,
+}) => Navigator.of(context).push(
   MaterialPageRoute<void>(
-    builder: (_) => const Scaffold(
+    builder: (_) => Scaffold(
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          DespachoEncabezadoVolver(titulo: 'Reportes de despacho', subtitulo: 'Resumen, productividad e incidencias'),
-          Expanded(child: SafeArea(top: false, child: DespachoReportesView())),
+          const DespachoEncabezadoVolver(
+            titulo: 'Reportes de despacho',
+            subtitulo: 'Resumen, productividad e incidencias',
+          ),
+          Expanded(
+            child: SafeArea(
+              top: false,
+              child: DespachoReportesView(incidenciasDe: incidenciasDe, periodo: periodo),
+            ),
+          ),
         ],
       ),
     ),
@@ -52,7 +66,13 @@ Future<void> showDespachoReportes(BuildContext context) => Navigator.of(context)
 /// compartidos por las tres. La persona no aplica a Incidencias (como en la web). No lleva encabezado de página: lo
 /// pone [showDespachoReportes].
 class DespachoReportesView extends StatefulWidget {
-  const DespachoReportesView({super.key});
+  /// Abre en Incidencias, solo con las de esa parte.
+  final TipoProductividad? incidenciasDe;
+
+  /// Los meses con los que abre; sin elegir, el actual.
+  final PeriodoMeses? periodo;
+
+  const DespachoReportesView({super.key, this.incidenciasDe, this.periodo});
 
   @override
   State<DespachoReportesView> createState() => _DespachoReportesViewState();
@@ -60,18 +80,19 @@ class DespachoReportesView extends StatefulWidget {
 
 class _DespachoReportesViewState extends State<DespachoReportesView> {
   final _tabs = AppTabsController();
-  PeriodoMeses _periodo = PeriodoMeses.esteMes();
+  late PeriodoMeses _periodo = widget.periodo ?? PeriodoMeses.esteMes();
   int? _persona;
 
   /// Las personas que trabajan en el despacho (las manda el servidor con el Resumen y la Productividad).
   List<PersonaReporte> _personas = const [];
 
   /// Cada pestaña se arma (y pide sus datos) la primera vez que se abre; luego queda montada con lo que tenía.
-  final _abiertas = <int>{0};
+  late final _abiertas = <int>{_tabs.index};
 
   @override
   void initState() {
     super.initState();
+    if (widget.incidenciasDe != null) _tabs.select(2);
     _tabs.addListener(_cambioPestana);
   }
 
@@ -188,11 +209,15 @@ class _DespachoReportesViewState extends State<DespachoReportesView> {
             builder: (context, _) => IndexedStack(
               index: _tabs.index,
               children: [
-                DespachoReporteResumen(periodo: _periodo, personaId: _persona, onPersonas: _recibirPersonas),
+                _abiertas.contains(0)
+                    ? DespachoReporteResumen(periodo: _periodo, personaId: _persona, onPersonas: _recibirPersonas)
+                    : const SizedBox.shrink(),
                 _abiertas.contains(1)
                     ? DespachoReporteProductividad(periodo: _periodo, personaId: _persona, onPersonas: _recibirPersonas)
                     : const SizedBox.shrink(),
-                _abiertas.contains(2) ? DespachoReporteIncidencias(periodo: _periodo) : const SizedBox.shrink(),
+                _abiertas.contains(2)
+                    ? DespachoReporteIncidencias(periodo: _periodo, tipo: widget.incidenciasDe)
+                    : const SizedBox.shrink(),
               ],
             ),
           ),

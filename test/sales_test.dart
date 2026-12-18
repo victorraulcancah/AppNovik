@@ -66,6 +66,7 @@ class _FakeStockRepository implements StockRepository {
     required int warehouseId,
     int? priceListId,
     List<String> search = const [],
+    bool includeZero = false,
     required String name,
   }) =>
       throw UnimplementedError();

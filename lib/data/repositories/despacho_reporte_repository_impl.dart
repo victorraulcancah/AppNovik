@@ -34,7 +34,10 @@ class DespachoReporteRepositoryImpl with TokenGuard implements DespachoReporteRe
     required PeriodoMeses periodo,
     EstadoIncidencia? estado,
     String? motivo,
-  }) => withToken((token) => remoteDataSource.getIncidencias(token, periodo: periodo, estado: estado, motivo: motivo));
+    TipoProductividad? tipo,
+  }) => withToken(
+    (token) => remoteDataSource.getIncidencias(token, periodo: periodo, estado: estado, motivo: motivo, tipo: tipo),
+  );
 
   @override
   Future<Either<Failure, InicioDespacho>> getInicio({

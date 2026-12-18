@@ -30,12 +30,14 @@ class ExportStockUseCase {
     required int warehouseId,
     int? priceListId,
     List<String> search = const [],
+    bool includeZero = false,
     required String name,
   }) =>
       repository.exportStock(
         warehouseId: warehouseId,
         priceListId: priceListId,
         search: search,
+        includeZero: includeZero,
         name: name,
       );
 }

@@ -11,12 +11,13 @@ abstract class StockRepository {
   /// Listas de precios que el usuario puede usar.
   Future<Either<Failure, List<PriceListEntity>>> getPriceLists(int companyId);
 
-  /// Excel del almacén (todos sus productos, con o sin stock), acotado por la búsqueda.
+  /// Excel del almacén (los productos con stock; con [includeZero], todos), acotado por la búsqueda.
   /// [name] es el nombre del archivo (el del almacén).
   Future<Either<Failure, DownloadedFile>> exportStock({
     required int warehouseId,
     int? priceListId,
     List<String> search = const [],
+    bool includeZero = false,
     required String name,
   });
 

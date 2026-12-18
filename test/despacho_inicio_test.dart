@@ -5,6 +5,8 @@ import 'package:app_novik/core/utils/either.dart';
 import 'package:app_novik/data/datasources/despacho_reporte_remote_datasource.dart';
 import 'package:app_novik/data/models/despacho_reporte_model.dart';
 import 'package:app_novik/domain/entities/despacho_inicio_entity.dart';
+import 'package:app_novik/domain/entities/despacho_entity.dart' show EstadoIncidencia;
+import 'package:app_novik/domain/entities/despacho_reporte_entity.dart';
 import 'package:app_novik/domain/repositories/despacho_reporte_repository.dart';
 import 'package:app_novik/presentation/pages/despachos/despacho_inicio_view.dart';
 import 'package:app_novik/presentation/pages/despachos/despacho_inicio_widgets.dart';
@@ -83,6 +85,29 @@ class _Repo implements DespachoReporteRepository {
   Failure? falla;
 
   _Repo({this.jefe = false, this.puestos = const ['almacen']});
+
+  final incidencias = <({PeriodoMeses periodo, TipoProductividad? tipo, String? motivo})>[];
+
+  @override
+  Future<Either<Failure, IncidenciasReporte>> getIncidencias({
+    required PeriodoMeses periodo,
+    EstadoIncidencia? estado,
+    String? motivo,
+    TipoProductividad? tipo,
+  }) async {
+    incidencias.add((periodo: periodo, tipo: tipo, motivo: motivo));
+    return Either.right(
+      incidenciasReporteFromJson({
+        'totales': {'total': 2, 'pendiente': 1, 'en_revision': 0, 'resuelta': 1},
+        'motivos': [
+          if (tipo != TipoProductividad.choferes) {'value': 'faltante', 'label': 'Faltante de mercadería', 'total': 2},
+          if (tipo != TipoProductividad.auxiliares) {'value': 'cliente_ausente', 'label': 'Cliente ausente', 'total': 2},
+        ],
+        'listado': const [],
+        'puedeResolver': true,
+      }),
+    );
+  }
 
   @override
   Future<Either<Failure, InicioDespacho>> getInicio({
@@ -276,6 +301,37 @@ void main() {
     expect(find.textContaining('individual'), findsNothing);
   });
 
+  testWidgets('las incidencias llevan al reporte, con las de la parte que se está viendo', (tester) async {
+    final repo = _Repo(jefe: true, puestos: const ['almacen', 'reparto']);
+    await _abrir(tester, repo);
+
+    await tester.tap(find.text('Producto faltante'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reportes de despacho'), findsOneWidget);
+    expect(repo.incidencias.single, (periodo: PeriodoMeses.esteMes(), tipo: TipoProductividad.auxiliares, motivo: null));
+
+    // Al cambiar de parte se quita el motivo, que es de la otra.
+    await tester.tap(find.text('Faltante de mercadería'));
+    await tester.pumpAndSettle();
+    expect(repo.incidencias.last.motivo, 'faltante');
+    await tester.tap(find.text('Choferes'));
+    await tester.pumpAndSettle();
+    expect(repo.incidencias.last, (periodo: PeriodoMeses.esteMes(), tipo: TipoProductividad.choferes, motivo: null));
+    expect(find.text('Cliente ausente'), findsOneWidget);
+    await tester.tap(find.text('Todas'));
+    await tester.pumpAndSettle();
+    expect(repo.incidencias.last.tipo, isNull);
+
+    await tester.tap(find.byTooltip('Volver'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reparto'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('18 registradas'));
+    await tester.pumpAndSettle();
+    expect(repo.incidencias.last.tipo, TipoProductividad.choferes);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final look in screenLooks) {
     for (final jefe in [false, true]) {
       testWidgets('${jefe ? 'jefe' : 'auxiliar y chofer'} se ve bien: ${look.label}', (tester) async {
@@ -288,6 +344,11 @@ void main() {
         await expectLooksRight(tester, look);
 
         if (!jefe) return;
+        await tester.tap(find.text('18 registradas'));
+        await tester.pumpAndSettle();
+        await expectLooksRight(tester, look);
+        await tester.tap(find.byTooltip('Volver'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Ver todos'));
         await tester.pumpAndSettle();
         await expectLooksRight(tester, look);

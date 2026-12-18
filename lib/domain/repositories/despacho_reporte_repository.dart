@@ -16,11 +16,13 @@ abstract class DespachoReporteRepository {
     int? personaId,
   });
 
-  /// Incidencias del periodo; el listado, filtrado por [estado] y [motivo].
+  /// Incidencias del periodo, todas o solo las de los auxiliares o los choferes ([tipo]); el listado, filtrado por
+  /// [estado] y [motivo].
   Future<Either<Failure, IncidenciasReporte>> getIncidencias({
     required PeriodoMeses periodo,
     EstadoIncidencia? estado,
     String? motivo,
+    TipoProductividad? tipo,
   });
 
   /// El Inicio del auxiliar, el chofer o el jefe de almacén entre esos días; con [personaId], el de un trabajador (solo el

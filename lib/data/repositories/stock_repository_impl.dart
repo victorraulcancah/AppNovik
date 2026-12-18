@@ -36,6 +36,7 @@ class StockRepositoryImpl with TokenGuard implements StockManagementRepository {
     required int warehouseId,
     int? priceListId,
     List<String> search = const [],
+    bool includeZero = false,
     required String name,
   }) =>
       withToken((token) async => DownloadedFile(
@@ -45,6 +46,7 @@ class StockRepositoryImpl with TokenGuard implements StockManagementRepository {
               warehouseId: warehouseId,
               priceListId: priceListId,
               search: search,
+              includeZero: includeZero,
             ),
           ));
 
