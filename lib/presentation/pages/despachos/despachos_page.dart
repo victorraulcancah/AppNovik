@@ -731,7 +731,8 @@ class _DespachoCard extends StatelessWidget {
         ? null
         : cobra
         ? 'Por cobrar ${f.simbolo} ${NumberFormat('#,##0.00', 'en_US').format(f.importe)}'
-        : (f.modalidad != null ? 'No cobrar' : null);
+        // Por agencia no se cobra: no se dice nada (pedido del cliente, 17/12).
+        : (f.modalidad != null && f.modalidad != ModalidadDespacho.agencia ? 'No cobrar' : null);
     final boton = _boton();
     final ejecutivo = !lista.esChofer && f.ejecutivo != null ? nombrePropio(nombreEInicial(f.ejecutivo!)) : null;
     // Diseño del cliente (11/12): a la derecha solo la modalidad y, debajo, dos filas con el destino: la agencia y a

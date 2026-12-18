@@ -153,6 +153,42 @@ Future<bool> _entregadoPorAgencia(BuildContext context, DespachoEmbalaje embalaj
   return ok == true;
 }
 
+/// "Cambiar comprobante" (pedido del cliente, 17/12): en los 5 minutos después de entregar por agencia se puede subir
+/// otro, por si se subió uno que no era o se ve mal. Devuelve `true` si se cambió.
+Future<bool> showCambiarComprobante(BuildContext context, {required DespachoEmbalaje embalaje}) async {
+  final repo = context.read<DespachoAlmacenRepository>();
+  final comprobante = ComprobanteEscaneado();
+  final error = ValueNotifier<String?>(null);
+  String? mensaje;
+  final ok = await showAppModal(
+    context,
+    title: 'Cambiar comprobante',
+    subtitle: [embalaje.documento, embalaje.codigo].whereType<String>().join(' · '),
+    icon: Icons.picture_as_pdf_outlined,
+    primaryLabel: 'Guardar',
+    primaryEnabled: comprobante.listo,
+    error: error,
+    onPrimary: () async {
+      error.value = null;
+      final r = await repo.cambiarComprobante(
+        embalaje.saleId,
+        'data:application/pdf;base64,${base64Encode(comprobante.pdf!)}',
+      );
+      if (r.isLeft) {
+        error.value = r.left.message;
+        throw StateError(r.left.message);
+      }
+      mensaje = r.right;
+    },
+    child: AppDisposer(
+      onDispose: [comprobante.dispose, error.dispose],
+      child: ComprobanteCampo(c: comprobante),
+    ),
+  );
+  if (ok == true && context.mounted) showSuccessSnack(context, mensaje ?? 'Comprobante cambiado');
+  return ok == true;
+}
+
 class _EntregaBody extends StatefulWidget {
   final DespachoAlmacenRepository repo;
   final TextEditingController documento;

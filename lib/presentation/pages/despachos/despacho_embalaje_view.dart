@@ -307,6 +307,11 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
     );
   }
 
+  Future<void> _cambiarComprobante(DespachoEmbalaje d) async {
+    final ok = await showCambiarComprobante(context, embalaje: d);
+    if (ok && mounted) await _cargar();
+  }
+
   Future<void> _salida(DespachoEmbalaje d, DespachoAccionSalida accion) async {
     final ok = accion == DespachoAccionSalida.enCamino
         ? await showDespachoEnCamino(context, embalaje: d)
@@ -578,6 +583,33 @@ class _DespachoEmbalajeViewState extends State<DespachoEmbalajeView> {
                         'Ver PDF',
                         onPressed: () =>
                             showComprobante(context, saleId: widget.saleId, codigo: d.codigo ?? d.documento),
+                      ),
+                    ),
+                    // En los 5 minutos después de entregar se puede cambiar (pedido del cliente, 17/12).
+                    if (d.puedeCambiarComprobante)
+                      DespachoFilaDetalle(
+                        icono: Icons.sync,
+                        titulo: 'Cambiar comprobante',
+                        subtitulo: d.cambiarComprobanteHasta == null
+                            ? null
+                            : 'Hasta las ${despachoHora(d.cambiarComprobanteHasta!)}',
+                        trailing: DespachoEnlace('Cambiar', onPressed: () => _cambiarComprobante(d)),
+                      ),
+                  ],
+                  // La constancia de entrega (delivery y retiro en tienda) también (pedido del cliente, 17/12).
+                  if (_verSeguimiento && d.tieneConstancia) ...[
+                    const SizedBox(height: 8),
+                    DespachoFilaDetalle(
+                      icono: Icons.picture_as_pdf_outlined,
+                      titulo: 'Constancia de entrega',
+                      trailing: DespachoEnlace(
+                        'Ver PDF',
+                        onPressed: () => showComprobante(
+                          context,
+                          saleId: widget.saleId,
+                          codigo: d.codigo ?? d.documento,
+                          constancia: true,
+                        ),
                       ),
                     ),
                   ],

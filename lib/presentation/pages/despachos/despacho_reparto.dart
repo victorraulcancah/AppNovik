@@ -273,7 +273,8 @@ class DespachoDatosReparto extends StatelessWidget {
             ),
             fila3(
               celda(enCamino ? Icons.local_shipping_outlined : Icons.how_to_reg_outlined, f.responsable ?? '—'),
-              !enCamino
+              // Por agencia no se cobra: no se dice nada (pedido del cliente, 17/12).
+              !enCamino || (!cobra && f.modalidad == ModalidadDespacho.agencia)
                   ? null
                   : tope(
                       Text(

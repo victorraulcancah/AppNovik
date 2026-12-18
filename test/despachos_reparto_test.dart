@@ -137,7 +137,8 @@ void main() {
     expect(find.text('Sin peso'), findsOneWidget);
     expect(find.text('4 bultos'), findsOneWidget);
     expect(find.text('Cobrar S/ 450.00'), findsOneWidget);
-    expect(find.text('No cobrar'), findsNWidgets(2));
+    // Los otros dos van por agencia: ahí no se cobra y no se dice nada.
+    expect(find.text('No cobrar'), findsNothing);
     expect(find.text('Detalle'), findsNWidgets(3));
 
     await tester.tap(find.text('Delivery (1)'));

@@ -232,7 +232,7 @@ class DespachosProvider extends ChangeNotifier {
             'bultos': f.bultos,
             'cobro': f.cobrar && f.importe != null
                 ? '${f.simbolo} ${f.importe!.toStringAsFixed(2)}'
-                : (f.modalidad != null ? 'No cobrar' : ''),
+                : (f.modalidad != null && f.modalidad != ModalidadDespacho.agencia ? 'No cobrar' : ''),
             'estado': f.anulado == null ? f.estado.etiqueta : 'Anulado',
             'chofer': f.chofer,
           },

@@ -193,6 +193,9 @@ DespachoEmbalaje despachoEmbalajeFromJson(Map<String, dynamic> j, {required int 
           DespachoChofer(id: _int(c['id'])!, name: _text(c['name'])!),
     ],
     tieneComprobante: _bool(j['tieneComprobante']),
+    tieneConstancia: _bool(j['tieneConstancia']),
+    puedeCambiarComprobante: _bool(j['puedeCambiarComprobante']),
+    cambiarComprobanteHasta: _date(j['cambiarComprobanteHasta']),
     responsable: _text(j['responsable']) ?? _text(j['chofer']),
     enCaminoAt: _date(j['enCaminoAt']),
   );

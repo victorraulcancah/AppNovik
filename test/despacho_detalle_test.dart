@@ -19,7 +19,23 @@ class _Repo implements DespachoAlmacenRepository {
   final String estado;
   final String modalidad;
   final bool tieneComprobante;
-  _Repo({this.estado = 'en_camino', this.modalidad = 'agencia', this.tieneComprobante = false});
+  final bool tieneConstancia;
+  final bool puedeCambiarComprobante;
+  _Repo({
+    this.estado = 'en_camino',
+    this.modalidad = 'agencia',
+    this.tieneComprobante = false,
+    this.tieneConstancia = false,
+    this.puedeCambiarComprobante = false,
+  });
+
+  final cambiados = <String>[];
+
+  @override
+  Future<Either<Failure, String?>> cambiarComprobante(int saleId, String comprobante) async {
+    cambiados.add(comprobante);
+    return Either.right('Comprobante cambiado');
+  }
 
   final entregas = <DespachoEntrega>[];
   final guardados = <({int? bultos, double? peso})>[];
@@ -51,6 +67,9 @@ class _Repo implements DespachoAlmacenRepository {
       'responsable': 'Gustavo M.',
       'enCaminoAt': '2026-12-07 01:24:00',
       'tieneComprobante': tieneComprobante,
+      'tieneConstancia': tieneConstancia,
+      'puedeCambiarComprobante': puedeCambiarComprobante,
+      'cambiarComprobanteHasta': puedeCambiarComprobante ? '2026-12-17T17:04:00.000000Z' : null,
       'puedePreparar': estado == 'listo',
       'puedeRepartir': true,
       'historial': [
@@ -136,11 +155,18 @@ void main() {
   testWidgets('por agencia no se entrega sin el comprobante escaneado', (tester) async {
     final antesFoto = elegirFotoEvidencia;
     final antesPdf = convertirComprobante;
+    final antesGiro = girarComprobante;
+    final giros = <int>[];
     elegirFotoEvidencia = (_) async => Uint8List.fromList([1, 2, 3]);
     convertirComprobante = (_) async => Uint8List.fromList(utf8.encode('%PDF-1.4'));
+    girarComprobante = (_, giro) async {
+      giros.add(giro);
+      return img.encodePng(img.Image(width: 4, height: 8));
+    };
     addTearDown(() {
       elegirFotoEvidencia = antesFoto;
       convertirComprobante = antesPdf;
+      girarComprobante = antesGiro;
     });
 
     final repo = await _pantalla(tester, _Repo());
@@ -157,6 +183,11 @@ void main() {
     await tester.tap(find.text('Escanear comprobante'));
     await tester.pumpAndSettle();
     expect(find.text('Comprobante listo'), findsOneWidget);
+    // Se ve la foto antes de guardar y se puede girar (pedido del cliente, 17/12).
+    expect(find.byKey(const Key('comprobante-vista')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('girar-comprobante')));
+    await tester.pumpAndSettle();
+    expect(giros, [0, 1]);
 
     await tester.tap(boton);
     await tester.pumpAndSettle();
@@ -174,6 +205,59 @@ void main() {
     await tester.tap(find.text('Seguimiento'));
     await tester.pumpAndSettle();
     expect(find.text('Comprobante de agencia'), findsOneWidget);
+    expect(find.text('Ver PDF'), findsOneWidget);
+  });
+
+  testWidgets('entregado por agencia hace poco: el comprobante se puede cambiar', (tester) async {
+    final antesFoto = elegirFotoEvidencia;
+    final antesPdf = convertirComprobante;
+    final antesGiro = girarComprobante;
+    elegirFotoEvidencia = (_) async => Uint8List.fromList([1, 2, 3]);
+    convertirComprobante = (_) async => Uint8List.fromList(utf8.encode('%PDF-1.4'));
+    girarComprobante = (_, _) async => img.encodePng(img.Image(width: 4, height: 8));
+    addTearDown(() {
+      elegirFotoEvidencia = antesFoto;
+      convertirComprobante = antesPdf;
+      girarComprobante = antesGiro;
+    });
+
+    final repo = await _pantalla(
+      tester,
+      _Repo(estado: 'entregado', tieneComprobante: true, puedeCambiarComprobante: true),
+    );
+    await tester.tap(find.text('Seguimiento'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cambiar comprobante'), findsOneWidget);
+    await tester.ensureVisible(find.text('Cambiar'));
+    await tester.tap(find.text('Cambiar'));
+    await tester.pumpAndSettle();
+
+    final guardar = find.widgetWithText(FilledButton, 'Guardar').last;
+    expect(tester.widget<FilledButton>(guardar).onPressed, isNull);
+    await tester.tap(find.text('Escanear comprobante'));
+    await tester.pumpAndSettle();
+    await tester.tap(guardar);
+    await tester.pumpAndSettle();
+    expect(repo.cambiados.single, 'data:application/pdf;base64,${base64Encode(utf8.encode('%PDF-1.4'))}');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('pasados los 5 minutos ya no se cambia el comprobante', (tester) async {
+    await _pantalla(tester, _Repo(estado: 'entregado', tieneComprobante: true));
+    await tester.tap(find.text('Seguimiento'));
+    await tester.pumpAndSettle();
+    expect(find.text('Comprobante de agencia'), findsOneWidget);
+    expect(find.text('Cambiar comprobante'), findsNothing);
+  });
+
+  testWidgets('delivery entregado: la constancia de entrega está dentro del seguimiento', (tester) async {
+    await _pantalla(tester, _Repo(estado: 'entregado', modalidad: 'delivery', tieneConstancia: true));
+    expect(find.text('Constancia de entrega'), findsNothing);
+
+    await tester.tap(find.text('Seguimiento'));
+    await tester.pumpAndSettle();
+    expect(find.text('Constancia de entrega'), findsOneWidget);
+    expect(find.text('Comprobante de agencia'), findsNothing);
     expect(find.text('Ver PDF'), findsOneWidget);
   });
 

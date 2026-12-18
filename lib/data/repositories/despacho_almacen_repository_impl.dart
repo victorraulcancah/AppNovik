@@ -121,6 +121,14 @@ class DespachoAlmacenRepositoryImpl with TokenGuard implements DespachoAlmacenRe
       withToken((token) => remoteDataSource.getComprobante(token, saleId));
 
   @override
+  Future<Either<Failure, Uint8List>> getConstancia(int saleId) =>
+      withToken((token) => remoteDataSource.getConstancia(token, saleId));
+
+  @override
+  Future<Either<Failure, String?>> cambiarComprobante(int saleId, String comprobante) =>
+      withToken((token) => remoteDataSource.cambiarComprobante(token, saleId, comprobante));
+
+  @override
   Future<Either<Failure, Uint8List>> getGuiaPdf(int guiaId) =>
       withToken((token) => remoteDataSource.getGuiaPdf(token, guiaId));
 

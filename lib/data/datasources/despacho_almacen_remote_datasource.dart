@@ -56,6 +56,12 @@ abstract class DespachoAlmacenRemoteDataSource {
   /// PDF del comprobante de la agencia de un pedido entregado.
   Future<Uint8List> getComprobante(String token, int saleId);
 
+  /// PDF de la constancia de entrega (delivery y retiro en tienda entregados).
+  Future<Uint8List> getConstancia(String token, int saleId);
+
+  /// Cambia el comprobante de la agencia (en los 5 minutos después de entregar). [comprobante]: PDF como data URL.
+  Future<String?> cambiarComprobante(String token, int saleId, String comprobante);
+
   /// La venta completa (`GET /ventas/{id}`), para registrar su guía de remisión con el formulario de Documentos.
   Future<DocumentEntity> getVenta(String token, int saleId);
 
@@ -158,6 +164,15 @@ class DespachoAlmacenRemoteDataSourceImpl implements DespachoAlmacenRemoteDataSo
   @override
   Future<Uint8List> getComprobante(String token, int saleId) => sendApiBytes(
     () => client.get(_uri(saleId, '/comprobante'), headers: ApiConstants.authHeaders(token)),
+  );
+
+  @override
+  Future<String?> cambiarComprobante(String token, int saleId, String comprobante) =>
+      _post(token, saleId, '/comprobante', {'comprobante': comprobante});
+
+  @override
+  Future<Uint8List> getConstancia(String token, int saleId) => sendApiBytes(
+    () => client.get(_uri(saleId, '/constancia'), headers: ApiConstants.authHeaders(token)),
   );
 
   @override

@@ -108,7 +108,7 @@ void main() {
   testWidgets('AppLoadingScreen muestra el logo y no rompe sin animaciones', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: AppLoadingScreen()));
     await tester.pump(const Duration(milliseconds: 600));
-    expect(find.text('N'), findsOneWidget);
+    expect(find.byType(AppLogo), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
     await tester.pumpWidget(
@@ -119,7 +119,7 @@ void main() {
         ),
       ),
     );
-    expect(find.text('N'), findsOneWidget);
+    expect(find.byType(AppLogo), findsOneWidget);
   });
 
   testWidgets('AppCountUp corre hasta el valor final', (tester) async {

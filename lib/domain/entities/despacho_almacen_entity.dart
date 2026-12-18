@@ -326,6 +326,13 @@ class DespachoEmbalaje {
   /// Entregado por agencia con su comprobante en PDF.
   final bool tieneComprobante;
 
+  /// Delivery y retiro en tienda entregados: su constancia de entrega en PDF (pedido del cliente, 17/12).
+  final bool tieneConstancia;
+
+  /// En los 5 minutos después de entregar por agencia, el comprobante se puede cambiar (pedido del cliente, 17/12).
+  final bool puedeCambiarComprobante;
+  final DateTime? cambiarComprobanteHasta;
+
   /// Quién lo lleva ("Gustavo M." o el nombre escrito al salir) y cuándo salió.
   final String? responsable;
   final DateTime? enCaminoAt;
@@ -335,6 +342,9 @@ class DespachoEmbalaje {
     this.incluidos = const [],
     this.vinculables = const [],
     this.tieneComprobante = false,
+    this.tieneConstancia = false,
+    this.puedeCambiarComprobante = false,
+    this.cambiarComprobanteHasta,
     this.responsable,
     this.enCaminoAt,
     required this.saleId,
